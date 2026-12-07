@@ -274,6 +274,19 @@ export function shareDueCents(funding: FundingView | null | undefined): number |
   return Number.isFinite(share) && funding.myShareCents != null ? Math.max(0, Math.round(share - paid)) : null;
 }
 
+/**
+ * The money chip on a plan. Once Reach has priced anything, this person's
+ * share, as checkout charges it; until then the budget, called one. "$900/person"
+ * sat beside "Pay $969.24" and read as a wrong price (testers, 2026-12-02).
+ * Null when there is neither: never "$0" or "$undefined".
+ */
+export function moneyChip(funding: FundingView | null | undefined, budgetDollars: unknown, solo: boolean): string | null {
+  const share = Number(funding?.myShareCents);
+  if (Number(funding?.targetCents) > 0 && share > 0) return solo ? `${dollars(share)} priced` : `${dollars(share)} your share`;
+  const b = Number(budgetDollars);
+  return b > 0 ? `$${b.toLocaleString('en-US')}${solo ? '' : '/person'} budget` : null;
+}
+
 /** $1,474 or $12.50 — the pennies only where there are some (as lib/next-action.ts says money). */
 function dollars(c: number): string {
   const n = Math.max(0, Math.round(c));

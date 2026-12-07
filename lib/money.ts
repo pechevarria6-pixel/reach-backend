@@ -114,6 +114,35 @@ export function sharesWithSkips(items: ShareItem[], memberIds: string[], skips: 
   return shares;
 }
 
+/**
+ * One member's share of each item, in whole cents that add up to exactly what
+ * sharesWithSkips charges them. Splitting every item on its own gave the
+ * first members each item's leftover cent, so a list of three items read
+ * $454.90 to somebody charged $454.89. Their share of each pool is taken
+ * first, then laid over the pool's items by price.
+ */
+export function shareByItem(items: ShareItem[], memberIds: string[], skips: Skip[], userId: string): Record<string, number> {
+  const out: Record<string, number> = Object.fromEntries(items.map(i => [i.ref, 0]));
+  const pools = new Map<string, { payers: string[]; items: ShareItem[] }>();
+  for (const item of items) {
+    const skipped = new Set(skips.filter(s => s.ref === item.ref).map(s => s.userId));
+    const going = memberIds.filter(id => !skipped.has(id));
+    const payers = going.length ? going : memberIds;
+    const key = payers.join('|');
+    const pool = pools.get(key) ?? { payers, items: [] };
+    pool.items.push(item);
+    pools.set(key, pool);
+  }
+  for (const { payers, items: pooled } of pools.values()) {
+    const at = payers.indexOf(userId);
+    if (at < 0) continue;
+    const prices = pooled.map(i => Math.max(0, Math.round(i.priceCents || 0)));
+    const mine = evenSplit(prices.reduce((a, b) => a + b, 0), payers.length)[at];
+    apportion(mine, prices).forEach((c, i) => { out[pooled[i].ref] = c; });
+  }
+  return out;
+}
+
 export type PlanBooking = { id: string | number; price_cents?: number | null };
 
 /**

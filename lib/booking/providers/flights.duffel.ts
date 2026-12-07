@@ -314,6 +314,13 @@ export const duffelFlights: BookingProvider = {
       return fail('The airline returned a price we could not read.');
     }
 
+    // Every total, split and charge is in dollars. A fare in pounds would be
+    // added to them as if it were one.
+    if (offer.total_currency && offer.total_currency.toUpperCase() !== 'USD') {
+      console.error('[duffel] offer is not in dollars', { offer: offer.id, currency: offer.total_currency });
+      return fail('The airline priced this in another currency, so Reach cannot add it to the trip.');
+    }
+
     return {
       vertical: 'flight', mode: 'native', status: 'quoted', provider: 'duffel',
       providerRef: offer.id,

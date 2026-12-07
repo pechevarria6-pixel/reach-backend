@@ -41,6 +41,9 @@ export function offerTotal(roomType: LiteRoomType | null | undefined, rooms: num
     const n = Number(m?.amount);
     return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : null;
   };
+  // Asked for in dollars; a rate that came back in anything else is no price.
+  const foreign = (m: Money | undefined) => !!m?.currency && m.currency.toUpperCase() !== 'USD';
+  if (foreign(roomType.offerRetailRate)) return null;
   const offer = cents(roomType.offerRetailRate);
   if (offer !== null) return { cents: offer, currency: roomType.offerRetailRate?.currency || 'USD' };
 
@@ -58,7 +61,7 @@ export function offerTotal(roomType: LiteRoomType | null | undefined, rooms: num
   let total = 0;
   for (const r of picked) {
     const c = cents(r.retailRate?.total?.[0]);
-    if (c === null) return null;
+    if (c === null || foreign(r.retailRate?.total?.[0])) return null;
     total += c;
   }
   return total > 0 ? { cents: total, currency: picked[0].retailRate?.total?.[0]?.currency || 'USD' } : null;

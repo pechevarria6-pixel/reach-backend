@@ -30,7 +30,7 @@ import { track } from '@/lib/track';
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { requirePlanMember, groupMemberIds, isFail } from '@/lib/auth';
-import { evenSplit, planShares } from '@/lib/money';
+import { planShares, shareByItem } from '@/lib/money';
 import {
   readSkips, readTimedSkips, memberJoins, joinedLate, partySize, canOptOut, optOutRefusal, lastOut, flightNow, FLIGHT_OPEN,
   droppedFlight, wouldDropFlight, DROP_WARNING, type DroppedFlight,
@@ -120,6 +120,9 @@ export async function GET(_req: NextRequest, { params }: { params: { planId: str
     const budgetGuess = guessBudgetCents(fundingTarget(bookingsRes.data), 0, Number(ctx.plan.budget_cents) || 0);
     const shares = planShares(charged, budgetGuess, memberIds, skips);
 
+    // Yours of every row, adding up to exactly yourShare_cents.
+    const byItem = shareByItem(charged.filter(b => (b.price_cents || 0) > 0).map(b => ({ ref: String(b.id), priceCents: b.price_cents || 0 })), memberIds, skips, me);
+
     const items = live
       .filter(b => canOptOut(b.vertical) && (b.price_cents || 0) > 0)
       .map(b => {
@@ -148,9 +151,8 @@ export async function GET(_req: NextRequest, { params }: { params: { planId: str
           // not because they said they were driving (lib/participation.ts).
           // Null when when they joined could not be read: neither is said.
           joinedLate: mine < 0 && !!myRow ? (joins ? joinedLate(myRow, joins.get(me)) : null) : false,
-          // What this one costs you as things stand. The total below is the
-          // exact figure; this is per item, for deciding.
-          myCents: mine >= 0 && !held ? evenSplit(priceCents, going.length)[mine] : 0,
+          // What this one costs you as things stand.
+          myCents: mine >= 0 && !held ? byItem[ref] ?? 0 : 0,
         };
       });
 
@@ -167,6 +169,22 @@ export async function GET(_req: NextRequest, { params }: { params: { planId: str
     return NextResponse.json({
       ready: true,
       items: [...items, ...offPlan],
+      // Everything priced, for the Budget tab. `items` is only what somebody
+      // can come off, so it never holds the hotel — and the Budget tab, which
+      // read it, left a $914 room out and said "$728 under" beside a checkout
+      // asking for $969 (2026-12-06).
+      costs: [
+        ...items,
+        ...chargedNow
+          .filter(b => !canOptOut(b.vertical) && (b.price_cents || 0) > 0)
+          .map(b => ({
+            ref: String(b.id), vertical: b.vertical, dropped: false, held: false,
+            priceCents: now.get(String(b.id))!.priceCents,
+            inCount: memberIds.filter(id => !skips.some(s => s.ref === String(b.id) && s.userId === id)).length,
+            imIn: !skips.some(s => s.ref === String(b.id) && s.userId === me),
+            myCents: byItem[String(b.id)] ?? 0,
+          })),
+      ],
       yourShare_cents: shares[me] ?? 0,
       // Some of it is a flight awaiting its new fare: an estimate till then.
       estimate: items.some(i => i.repriced && i.imIn),

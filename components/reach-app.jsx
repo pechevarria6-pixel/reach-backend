@@ -15,7 +15,7 @@ import { ownPhoto } from "@/lib/avatar";
 // post-trip debrief and "When did you last see this group in person?".
 import DebriefForm from "@/components/pilot/DebriefForm";
 import ReconnectionQuestion from "@/components/pilot/ReconnectionQuestion";
-import { checkoutState, itemTitle, bookedClaim, bookedWording, supportMailto, refundWords, termsFor, namesMe, SUPPORT_EMAIL, PRICE_CHECK_WORDS, bookEverythingLabel } from "@/lib/checkout";
+import { checkoutState, itemTitle, bookedClaim, bookedWording, supportMailto, refundWords, termsFor, namesMe, SUPPORT_EMAIL, PRICE_CHECK_WORDS, bookEverythingLabel, moneyChip, shareDueCents } from "@/lib/checkout";
 import { approveOutcome, nextStepFor, stillProblems } from "@/lib/booking/approve-outcome";
 import { bookingFactsFrom } from "@/lib/contracts/booking";
 import { afterRebuild, afterAwayRebuild } from "@/lib/itinerary-rebuild";
@@ -3634,7 +3634,7 @@ function GroupDetailScreen({onBack,groupId,groups,um,updateGroup,push,toast,setG
                     :nexts[plan.id]?<span className={`pill ${nextTone(nexts[plan.id])}`}>{nexts[plan.id].chip}</span>:null}
                 </div>
                 <div style={{fontSize:13,color:C.t2,marginBottom:10,display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
-                  <span>{plan.dates} · ${plan.budget}/person</span>
+                  <span>{[plan.dates,moneyChip(null,plan.budget,(plan.participants||[]).length<=1)].filter(Boolean).join(" · ")}</span>
                   {/* How near it is, only while that is worth saying. */}
                   {daysAway(plan,todayISO)&&(
                     <span className="pill pill-p" style={{fontSize:10.5}}>
@@ -12785,7 +12785,7 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
           {/* The budget is what somebody hoped to spend. Once it is all
               booked, what it cost is on the trip itself, and a second money
               figure up here that is not that one would be a wrong number. */}
-          {!booked&&<span className="pill" style={{background:"rgba(255,255,255,.15)",color:"white"}}>${plan.budget}/person</span>}
+          {!booked&&moneyChip(funding,plan.budget,soloTrip)&&<span className="pill" style={{background:"rgba(255,255,255,.15)",color:"white"}}>{moneyChip(funding,plan.budget,soloTrip)}</span>}
         </div>
       </div>
       <div style={{display:"flex",borderBottom:`1px solid ${C.border}`,background:C.s1,flexShrink:0}}>
@@ -13740,13 +13740,14 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
               // Not what you came off: the flight you are driving instead
               // of, a dinner you sit out. "What you're in for" leaves them
               // out of your trip, and this is your budget too.
-              const youreOff=linesYoureOff(planBookings,share?.items);
+              const priced=share?.costs||share?.items;
+              const youreOff=linesYoureOff(planBookings,priced);
               // Yours and everybody's, from the booking rows' own party and
               // who is on each (lib/budget.ts lineCosts): a flyer's share is
               // the fare split among those flying, a driver's is nothing,
               // and "altogether" is the party price — never the per-person
               // fare times every head.
-              const costs=lineCosts(items,planBookings,share?.items,plan.participants.length||1);
+              const costs=lineCosts(items,planBookings,priced,plan.participants.length||1);
               // Priced from the line or from its booking rows — one split,
               // so this tab and checkout cannot disagree (UX F08-01). A
               // quoted hotel used to sit under "priced when you book" here
@@ -14175,7 +14176,7 @@ function CheckoutScreenV2({onBack,replace,planId,groupId,groups,um,updateGroup,t
   // was asked to pay for the whole trip.
   const participants=funding?.memberCount||1;
   const myShareCents=funding?.myRemainingCents??(
-    targetCents>0?Math.ceil(targetCents/participants):Math.round((plan?.budget||0)*100)
+    shareDueCents(funding)??Math.round((plan?.budget||0)*100)
   );
   const vIcon={flight:"\u2708\uFE0F",hotel:"\uD83C\uDFE8",activity:"\uD83C\uDFAF",event:"\uD83C\uDFDF\uFE0F",restaurant:"\uD83C\uDF7D\uFE0F"};
 
