@@ -6,6 +6,8 @@
 // The email-matching claim in lib/invites.ts covers the normal case. This
 // exists for the link a person opens directly, including when they sign up
 // with a different address than the one that was invited.
+import { tellJoined } from '@/lib/joined-note';
+import { pushSender } from '@/lib/push';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireUser, isFail } from '@/lib/auth';
 import { createServerClient } from '@/lib/supabase';
@@ -92,6 +94,8 @@ export async function POST(_req: NextRequest, { params }: { params: { token: str
       return NextResponse.json({ error: 'Could not join that group' }, { status: 500 });
     }
     await afterJoining(ctx.db, invite.group_id);
+    // Not when a second tap found the row already there: the first told them.
+    if (!error) await tellJoined(ctx.db, { groupId: invite.group_id, joined: [ctx.user.id], by: null }, pushSender());
   }
 
   // They are in the group either way — that insert above is the part that

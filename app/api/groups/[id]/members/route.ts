@@ -8,6 +8,7 @@ import { requireGroupMember, isFail } from '@/lib/auth';
 import { normalizeEmail, newInviteToken, INVITE_TTL_DAYS } from '@/lib/invites';
 import { sendGroupInvite } from '@/lib/email';
 import { beforeJoining, afterJoining } from '@/lib/joining';
+import { tellJoined } from '@/lib/joined-note';
 import { tellWhereLeavingCompletesTheVote } from '@/lib/vote-complete';
 import { announceWhereLeavingCompletesAnswers } from '@/lib/everyone-in';
 import { pushSender } from '@/lib/push';
@@ -62,6 +63,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     }
     // Two people now, so no plan in this group is a solo trip any more.
     const { soloEnded } = await afterJoining(supabase, params.id);
+    await tellJoined(supabase, { groupId: params.id, joined: [targetUser.id], by: ctx.user.id }, pushSender());
     return NextResponse.json({ added: true, userId: targetUser.id, soloEnded }, { status: 201 });
   }
 

@@ -43,6 +43,7 @@ import { mayGoAhead as mayGoAheadRule, organiserWaitCopy } from "@/lib/group-ans
 import { offeredNoGos, isWeatherNoGo, savedWeatherNoGo, CLIMATE_CHECKS_ENABLED, CANT_CHECK_WEATHER } from "@/lib/weather-no-go";
 import { RESULT_COPY, EVERYTHING_COPY, DIALS, DIAL_COPY, dialLabel, headline, Q2_TILES, DIETARY, DISLIKES, DRINKS, SEATING, NOT_DRINKING, revealCards, publicProfile, shareCode, answersFromV2, hasV2Answers, applyDialOverride } from "@/lib/traveler-profile";
 import { quizFromMe, withinQuietPeriod } from "@/lib/contracts/traveler-profile";
+import { knownFromProfile, carry } from "@/lib/profile-carry";
 import { pickDrip, localKey } from "@/lib/drip";
 import { departureFrom, airportMismatch, airportForCity } from "@/lib/airports";
 import { isJourney } from "@/lib/travel-slot";
@@ -4517,7 +4518,7 @@ const QUIZ_DONE="reach_quiz_done";
 // The trip's kind and dates are already decided by whoever set it up, so
 // those are not asked again. Everything else is, and it starts from what
 // this person said last time rather than from blank.
-function PlanPreferencesScreen({onBack,planId,groupId,groups,groupsLoading,refreshGroup,toast,replace,userLocation,departure,setPlaceOverride,saveDeparture}){
+function PlanPreferencesScreen({onBack,planId,groupId,groups,groupsLoading,refreshGroup,toast,replace,userLocation,departure,setPlaceOverride,saveDeparture,user=null}){
   const group=(groups||[]).find(g=>g.id===groupId)
     ||(groups||[]).find(g=>(g.plans||[]).some(p=>p.id===planId))||null;
   const plan=group?(group.plans||[]).find(p=>p.id===planId)||null:null;
@@ -4669,9 +4670,10 @@ function PlanPreferencesScreen({onBack,planId,groupId,groups,groupsLoading,refre
         error={saveErr}
         isSolo={false}
         allComplete={true}
-        // Nothing carried over: this person answers every question the
-        // organiser did, not the subset a previous plan happened to cover.
-        known={null}
+        // Nothing from a previous plan: that was somebody else's. What this
+        // person said in their own profile quiz is theirs, and is not asked
+        // twice. Coming back to change an answer shows every question.
+        known={initial?null:knownFromProfile(user?quizFromMe(user):null)}
         fixed={{mode:night?"night":"trip",startDate:plan.startDate||"",endDate:night?(plan.startDate||""):(plan.endDate||"")}}
         initial={initial}
         finishLabel={saving?"Saving…":"That's me in"}
@@ -5857,7 +5859,10 @@ function DepartureLine({departure,saveDeparture}){
 // the same order — so everybody's answers are about the same thing.
 // `initial` is what this person already said for this trip, to edit rather
 // than redo. `finishLabel` replaces the generate button's words.
-function TripQuiz({group,userLocation,departure,setPlaceOverride,saveDeparture,toast,error,onGenerate,allComplete,completedCount,totalCount,isSolo,known,fixed,initial,finishLabel,finishNote,busy,goalNote,taken=null,onOpenTaken,takenNote}){
+function TripQuiz({group,userLocation,departure,setPlaceOverride,saveDeparture,toast,error,onGenerate,allComplete,completedCount,totalCount,isSolo,known:knownNow,fixed,initial,finishLabel,finishNote,busy,goalNote,taken=null,onOpenTaken,takenNote}){
+  // Fixed on mount, with the answers it fills in: a profile that loads late
+  // must not hide a question whose answer was never put in.
+  const [known]=useState(knownNow);
   const [qStep,setQStep]=useState(0);
   const [startDate,setStartDate]=useState(fixed?.startDate||known?.startDate||"");
   const [endDate,setEndDate]=useState(fixed?.endDate||known?.endDate||"");
@@ -5997,6 +6002,8 @@ function TripQuiz({group,userLocation,departure,setPlaceOverride,saveDeparture,t
   // still in `answers`, so the model receives exactly what it would have.
   const isCarried=(q)=>{
     if(reask)return false;
+    // Worked through in the profile quiz with nothing picked: that is an answer.
+    if(q.id==="noWayJose"&&known?.noWayAnswered)return true;
     const v=known?known[q.id]:null;
     return Array.isArray(v)?v.length>0:!!v;
   };
@@ -6416,7 +6423,7 @@ function TripQuiz({group,userLocation,departure,setPlaceOverride,saveDeparture,t
                 👌 Already got {carried.map(q=>KNOWN_LABELS[q.id]||q.id).join(", ")}
               </div>
               <div style={{fontSize:12,color:C.t2,lineHeight:1.6,marginBottom:8}}>
-                From your last trip. {asked.length===1?"One more question":asked.length+" quick questions"} and we're off.
+                From what you've told us before. {asked.length===1?"One more question":asked.length+" quick questions"} and we're off.
               </div>
               <button onClick={()=>setReask(true)}
                 style={{background:"none",border:"none",padding:0,cursor:"pointer",
@@ -6443,6 +6450,18 @@ function TripQuiz({group,userLocation,departure,setPlaceOverride,saveDeparture,t
           {/* With no date step, this is the only place to say what the first
               answer settled — otherwise a question they expected just does
               not appear, and nothing says why. */}
+          {/* And with no date step, the way back to the full list is here. */}
+          {fixed&&qStep===0&&carried.length>0&&(
+            <div style={{margin:"0 20px 10px",padding:"8px 12px",background:C.accentDim,
+              border:`1px solid ${C.accentBorder}`,borderRadius:12,fontSize:12,color:C.t1,lineHeight:1.5}}>
+              👌 Already got {carried.map(q=>KNOWN_LABELS[q.id]||q.id).join(" and ")} from your profile.{" "}
+              <button onClick={()=>setReask(true)}
+                style={{background:"none",border:"none",padding:0,minHeight:44,cursor:"pointer",
+                  fontSize:12,fontWeight:600,color:C.accentText,textDecoration:"underline"}}>
+                Ask me everything
+              </button>
+            </div>
+          )}
           {fixed&&goalLine&&quizQ.id!=="goalBlurb"&&(
             <div style={{margin:"0 20px 10px",padding:"8px 12px",background:C.s2,
               border:`1px solid ${C.border}`,borderRadius:12,fontSize:12,
@@ -7404,7 +7423,7 @@ function CallOffPlan({plan,group,me,um,updatePlanOnServer,updateGroup,toast,onDo
 // same questions, and "Find our trips" opens once they all have. `planId`
 // is that trip, when this screen is opened to wait on it or to find its
 // options. A solo trip has nobody to wait for and works as it always has.
-function GroupTripScreen({onBack,groupId,groups,updateGroup,toast,push,userLocation,departure,setPlaceOverride,saveDeparture,savePlanToServer,saveItineraryToServer,planId=null,me,um,updatePlanOnServer,refreshGroup,regenerate=false,find=false,askReconnection=false}){
+function GroupTripScreen({onBack,groupId,groups,updateGroup,toast,push,userLocation,departure,setPlaceOverride,saveDeparture,savePlanToServer,saveItineraryToServer,planId=null,me,um,updatePlanOnServer,refreshGroup,regenerate=false,find=false,askReconnection=false,user=null}){
   const group=groups.find(g=>g.id===groupId);
   // The newest plan on this group is the one whose answers are still live —
   // it is what the person filled in a moment ago on the way here.
@@ -8141,7 +8160,7 @@ function GroupTripScreen({onBack,groupId,groups,updateGroup,toast,push,userLocat
             completedCount={completedCount}
             totalCount={totalCount}
             isSolo={isSolo}
-            known={knownFromPlan(latestPlan)}
+            known={carry(knownFromPlan(latestPlan),knownFromProfile(user?quizFromMe(user):null))}
             // A group's last button does not find trips: it starts the trip
             // and asks everybody else. Saying "Generate" there would promise
             // what the next screen then refuses.
@@ -17533,9 +17552,9 @@ export default function ReachApp({realUser,onSignOut}={}){
     // telling somebody to do the thing they have just done.
     if(screen==="taste")return <TravelerQuizScreen {...cp} {...props} user={user} onSaved={syncUser} required={quizRequired&&stack.length<=1}/>;
     if(screen==="tasteAll")return <TasteQuizScreen {...cp} {...props} onSaved={syncUser}/>;
-    if(screen==="planPrefs")return <PlanPreferencesScreen {...cp} {...props} groupsLoading={groupsLoading}/>;
+    if(screen==="planPrefs")return <PlanPreferencesScreen {...cp} {...props} user={user} groupsLoading={groupsLoading}/>;
     if(screen==="createGroup")return <CreateGroupScreen {...cp} {...props}/>;
-    if(screen==="groupTrip")return <GroupTripScreen {...cp} {...props}/>;
+    if(screen==="groupTrip")return <GroupTripScreen {...cp} {...props} user={user}/>;
     if(screen==="createPlan")return <CreatePlanFlow {...cp} {...props} user={user} departure={departure}/>;
     if(screen==="editGroup")return <EditGroupScreen {...cp} {...props} onBack={pop}/>;
     if(screen==="checkout")return <CheckoutScreenV2 {...cp} {...props}/>;

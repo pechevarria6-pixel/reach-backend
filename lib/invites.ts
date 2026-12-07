@@ -3,6 +3,8 @@
 // claimed the first time that person authenticates with the address, so the
 // common path needs no link click: invite bob@example.com, Bob signs up, Bob
 // is in the group.
+import { tellJoined } from './joined-note.ts';
+import type { Sender } from './notify-user.ts';
 import crypto from 'crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 // Relative, with the extension: the @/ alias does not resolve under node's
@@ -34,7 +36,8 @@ export type ClaimResult = { joined: string[]; alreadyIn: string[] };
 export async function claimInvitesFor(
   db: SupabaseClient,
   userId: string,
-  email: string
+  email: string,
+  send: Sender | null = null,
 ): Promise<ClaimResult> {
   const address = normalizeEmail(email);
   const result: ClaimResult = { joined: [], alreadyIn: [] };
@@ -91,6 +94,7 @@ export async function claimInvitesFor(
         continue;
       }
       await afterJoining(db, invite.group_id);
+      if (!error) await tellJoined(db, { groupId: invite.group_id, joined: [userId], by: null }, send);
       result.joined.push(invite.group_id);
     }
 

@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { tellJoined } from '@/lib/joined-note';
+import { pushSender } from '@/lib/push';
 import { requireUser, isFail } from '@/lib/auth';
 import { normalizeEmail, newInviteToken, INVITE_TTL_DAYS } from '@/lib/invites';
 import { z } from 'zod';
@@ -105,12 +107,14 @@ export async function POST(req: NextRequest) {
   // Add additional members if provided. The creator is already an admin, so
   // including them again would violate the (group_id, user_id) unique
   // constraint and drop the whole batch.
+  const added: string[] = [];
   const extras = [...new Set(body.memberIds || [])].filter(uid => uid !== user.id);
   if (extras.length) {
     const { error: memberErr } = await supabase.from('group_members').insert(
       extras.map(uid => ({ group_id: group.id, user_id: uid, role: 'member' }))
     );
     if (memberErr) console.error('[groups POST] member insert failed', memberErr);
+    else added.push(...extras);
   }
 
   // Invite anyone named by email who has no account yet; anyone who does is
@@ -131,6 +135,7 @@ export async function POST(req: NextRequest) {
       // Named by email, has an account, and silently not added: they never
       // hear about the trip and nobody is told they are missing.
       if (directErr) console.error('[groups POST] could not add known members', { group: group.id, code: directErr.code });
+      else added.push(...directIds);
     }
 
     const toInvite = emails.filter(e => !knownByEmail.has(e));
@@ -148,6 +153,8 @@ export async function POST(req: NextRequest) {
       else invited = toInvite;
     }
   }
+
+  await tellJoined(supabase, { groupId: group.id, joined: added, by: user.id }, pushSender());
 
   // An audit trail that loses entries silently is how nine plans once
 
