@@ -3811,7 +3811,10 @@ function EditGroupScreen({onBack,groupId,groups,um,updateGroup,toast,refreshGrou
       });
       const d=await r.json().catch(()=>({}));
       if(!r.ok)throw new Error(d.error||"Couldn't add them");
-      if(d.invited){
+      if(d.asked){
+        toast("Invited — they join when they say yes");
+        loadInvites();
+      }else if(d.invited){
         toast(d.emailed?`Invite sent to ${d.email}`:`Invite ready for ${d.email}`);
         if(!d.emailed&&d.acceptUrl){try{await navigator.clipboard?.writeText(d.acceptUrl);toast("Link copied — go on, paste it somewhere");}catch(e){}}
         loadInvites();
@@ -3946,7 +3949,7 @@ function EditGroupScreen({onBack,groupId,groups,um,updateGroup,toast,refreshGrou
           <div key={u.id} className="ri" {...pressable} onClick={()=>addMember({userId:u.id})}>
             <Av u={c} lg/>
             <div className="ri-inf"><div className="ri-t">{c.name}</div><div className="ri-s">{c.handle}</div></div>
-            <button className="bsm bsm-p">+ Add</button>
+            <button className="bsm bsm-p">{u.knows===false?"Invite":"+ Add"}</button>
           </div>
         );
       })}
@@ -3976,8 +3979,8 @@ function EditGroupScreen({onBack,groupId,groups,um,updateGroup,toast,refreshGrou
             <div key={inv.id} className="ri">
               <div className="av-lg" style={{background:C.s3,color:C.t2,fontSize:18}}>✉️</div>
               <div className="ri-inf">
-                <div className="ri-t">{inv.email}</div>
-                <div className="ri-s">Waiting for them to sign in</div>
+                <div className="ri-t">{inv.name||inv.email}</div>
+                <div className="ri-s">{inv.name?"Waiting for them to say yes":"Waiting for them to sign in"}</div>
               </div>
               <button className="bsm bsm-r" onClick={()=>revokeInvite(inv.id)}>Withdraw</button>
             </div>
@@ -4279,7 +4282,7 @@ function CreateGroupScreen({onBack,setGroups,toast,um,saveGroupToServer,me,repla
               </div>
             )}
             {(searchQuery||"").length<2&&(
-              <div style={{fontSize:12,color:C.t3,padding:"4px 0"}}>Search people you already share a group with, or type an email address to invite somebody new.</div>
+              <div style={{fontSize:12,color:C.t3,padding:"4px 0"}}>Search by name, or type an email address to invite somebody who isn't on Reach yet.</div>
             )}
           </div>
           {searchResults.map(u=>{
@@ -4293,7 +4296,7 @@ function CreateGroupScreen({onBack,setGroups,toast,um,saveGroupToServer,me,repla
                 <div style={{width:36,height:36,borderRadius:"50%",background:C.accent,display:"flex",alignItems:"center",justifyContent:"center",color:C.onAccent,fontWeight:700,fontSize:14,flexShrink:0,overflow:"hidden"}}>
                   {ownPhoto(u.avatar_url)?<img src={u.avatar_url} style={{width:36,height:36,objectFit:"cover"}} alt=""/>:initials}
                 </div>
-                <div><div style={{fontSize:14,fontWeight:500,color:C.t1}}>{u.name||"Member"}</div><div style={{fontSize:12,color:C.t2}}>Already on Reach</div></div>
+                <div><div style={{fontSize:14,fontWeight:500,color:C.t1}}>{u.name||"Member"}</div><div style={{fontSize:12,color:C.t2}}>{u.knows===false?"On Reach — they'll be asked to join":"You share a group"}</div></div>
               </div>
             );
           })}
@@ -16346,6 +16349,7 @@ function ProfileScreen({toast,user,onSignOut,theme,chooseTheme,push,onIdentityCh
     const toggles=[
       {k:"personalized",col:"consent_personalized",l:"Personalised recommendations",d:"Uses your trips and votes to suggest experiences."},
       {k:"analytics",col:"consent_analytics",l:"Usage analytics",d:"Anonymous counts of which screens get used."},
+      {k:"findable",col:"findable_by_name",l:"Let people find you by name",d:"Anyone on Reach can find your name and photo and invite you to a group. You only join if you say yes."},
       {k:"marketing",col:"consent_marketing",l:"Product emails",d:"Occasional updates about new features."},
       {k:"thirdParty",col:"consent_third_party",l:"Share with booking partners",d:"Only what a partner needs to hold a reservation."},
     ];
@@ -17294,7 +17298,10 @@ export default function ReachApp({realUser,onSignOut}={}){
         const savedId=payload&&payload.group&&payload.group.id;
         if(res.ok&&savedId){
           // Swap the temp g_local_ id for the server's real one.
-          setGroups(gs=>gs.map(g=>g.id===group.id?{...g,id:savedId}:g));
+          // Somebody asked to join is not in the group until they say yes.
+          const out=payload.notYetIn||[];
+          setGroups(gs=>gs.map(g=>g.id===group.id?{...g,id:savedId,memberIds:(g.memberIds||[]).filter(id=>!out.includes(id))}:g));
+          if(payload.askFailed)showToast("Some invitations didn't send — add them again from Edit group");
           return savedId;
         }
         // The group only ever existed on this device — drop it rather than

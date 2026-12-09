@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { tellJoined } from '@/lib/joined-note';
+import { circleOf, askToJoin } from '@/lib/ask-to-join';
 import { pushSender } from '@/lib/push';
 import { requireUser, isFail } from '@/lib/auth';
 import { normalizeEmail, newInviteToken, INVITE_TTL_DAYS } from '@/lib/invites';
@@ -109,7 +110,14 @@ export async function POST(req: NextRequest) {
   // including them again would violate the (group_id, user_id) unique
   // constraint and drop the whole batch.
   const added: string[] = [];
-  const extras = [...new Set(body.memberIds || [])].filter(uid => uid !== user.id);
+  const named = [...new Set(body.memberIds || [])].filter(uid => uid !== user.id);
+  // People they already share a group with are added; anybody else found by
+  // name is asked (lib/ask-to-join.ts). If the circle cannot be read,
+  // everybody is asked: nobody is put in a group on a guess.
+  const circle = named.length ? (await circleOf(supabase, user.id)) ?? new Set<string>() : new Set<string>();
+  const extras = named.filter(uid => circle.has(uid));
+  const toAsk = named.filter(uid => !circle.has(uid));
+  const asked = await askToJoin(supabase, { groupId: group.id, by: user.id, userIds: toAsk }, pushSender());
   if (extras.length) {
     const { error: memberErr } = await supabase.from('group_members').insert(
       extras.map(uid => ({ group_id: group.id, user_id: uid, role: 'member' }))
@@ -166,5 +174,5 @@ export async function POST(req: NextRequest) {
   const { error: audit } = await supabase.from('audit_logs').insert({ user_id: user.id, action: 'group_created', resource: 'groups', resource_id: group.id, success: true });
   if (audit) console.error('[audit] could not record group_created', { code: audit.code });
 
-  return NextResponse.json({ group, invited }, { status: 201 });
+  return NextResponse.json({ group, invited, notYetIn: toAsk, askFailed: asked === null || asked.length < toAsk.length }, { status: 201 });
 }
