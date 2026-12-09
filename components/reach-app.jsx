@@ -23,6 +23,7 @@ import { awayLines, awayCardRows, oldIdeaLines, previewFlying, rowOf } from "@/l
 import { ticketSources } from "@/lib/tickets";
 import { findLinks } from "@/lib/find-links";
 import { pollWhileVisible } from "@/lib/poll";
+import { dateRangeProblem } from "@/lib/field-errors";
 import { byDay, dearestDay, linesYoureOff, lineCosts, budgetSplit, budgetLine } from "@/lib/budget";
 import { fetchWithin, isTimeout, stalled } from "@/lib/deadline";
 import { groupPills, categoryGroup } from "@/lib/discovery/category";
@@ -1085,6 +1086,14 @@ function ForecastNote({f,style}){
 }
 // A request that was answered but could not be used: the problem is on our
 // side, not the person's connection.
+// What is wrong with a field, under that field. The input points at it with
+// aria-describedby, so a screen reader reads the reason with the field.
+function FieldNote({id,text}){
+  return text?<div id={id} role="alert" style={{fontSize:12,color:C.red,marginTop:6,marginBottom:8,lineHeight:1.45}}>{text}</div>:null;
+}
+// A night out has one date, and the only thing wrong with it is the past.
+const nightProblem=d=>d&&d<today()?{field:"start",text:"That date has already passed. Pick today or later."}:null;
+const fieldProps=(id,text)=>text?{"aria-invalid":true,"aria-describedby":id}:{};
 const OUR_SIDE="Something went wrong on our side — try again in a moment.";
 function TripPicks({push,userLocation,toast,groups}){
   const [state,setState]=useState("loading"); // loading|ready|error
@@ -3860,9 +3869,9 @@ function EditGroupScreen({onBack,groupId,groups,um,updateGroup,toast,refreshGrou
 
   const [savingName,setSavingName]=useState(false);
   const save=async()=>{
-    if(savingName)return;
+    if(savingName||!name.trim())return;
     setSavingName(true);
-    const renamed={...group,name,emoji:inferGroupEmoji(name)};
+    const renamed={...group,name:name.trim(),emoji:inferGroupEmoji(name)};
     updateGroup(groupId,()=>renamed);
     // updateGroup's sync branch fires and forgets, so "Saved — looking good"
     // appeared whether or not the rename reached the server, sometimes right
@@ -3901,8 +3910,9 @@ function EditGroupScreen({onBack,groupId,groups,um,updateGroup,toast,refreshGrou
       <ScreenHeader onBack={onBack} label="Back" title={members.length<=1?"Edit details":"Edit group"}/>
       <div style={{padding:"0 20px",display:"flex",gap:12,alignItems:"center",marginBottom:18}}>
         <div style={{fontSize:44,minWidth:52,textAlign:"center"}}>{inferGroupEmoji(name)}</div>
-        <input aria-label="Group name" className="inp" value={name} onChange={e=>setName(e.target.value)} placeholder="Group name" style={{flex:1}}/>
+        <input aria-label="Group name" maxLength={100} className="inp" value={name} onChange={e=>setName(e.target.value)} placeholder="Group name" style={{flex:1}} {...fieldProps("bad-groupname",!name.trim())}/>
       </div>
+      {!name.trim()&&<div style={{padding:"0 20px"}}><FieldNote id="bad-groupname" text="A group needs a name. Type one to save."/></div>}
       <div style={{padding:"0 20px 14px",fontSize:12,color:C.t3,lineHeight:1.5}}>
         The icon follows the name.
       </div>
@@ -4221,7 +4231,7 @@ function CreateGroupScreen({onBack,setGroups,toast,um,saveGroupToServer,me,repla
         <div style={{padding:"0 20px"}}>
           <div style={{display:"flex",gap:12,alignItems:"center",marginBottom:10}}>
             <div style={{fontSize:44,minWidth:52,textAlign:"center"}}>{inferGroupEmoji(name)}</div>
-            <input aria-label="Group name" className="inp" value={name} onChange={e=>setName(e.target.value)}
+            <input aria-label="Group name" maxLength={100} className="inp" value={name} onChange={e=>setName(e.target.value)}
               placeholder="e.g., Japan on my own" style={{flex:1}} autoFocus/>
           </div>
           <div style={{fontSize:12,color:C.t3,marginBottom:24,lineHeight:1.55}}>
@@ -4239,7 +4249,7 @@ function CreateGroupScreen({onBack,setGroups,toast,um,saveGroupToServer,me,repla
             {/* The emoji is inferred from the name as you type — one fewer
                 decision, and it updates live so it never feels imposed. */}
             <div style={{fontSize:44,minWidth:52,textAlign:"center"}}>{inferGroupEmoji(name)}</div>
-            <input aria-label="Group name" className="inp" value={name} onChange={e=>setName(e.target.value)} placeholder="e.g., Ski Trip Crew" style={{flex:1}} autoFocus/>
+            <input aria-label="Group name" maxLength={100} className="inp" value={name} onChange={e=>setName(e.target.value)} placeholder="e.g., Ski Trip Crew" style={{flex:1}} autoFocus/>
           </div>
           <div style={{fontSize:12,color:C.t3,marginBottom:24,lineHeight:1.5}}>
             We pick an icon from the name. Call it a ski trip and you get a ski trip.
@@ -5897,6 +5907,7 @@ function TripQuiz({group,userLocation,departure,setPlaceOverride,saveDeparture,t
 
   const nights=startDate&&endDate
     ?Math.round((new Date(endDate)-new Date(startDate))/86400000):0;
+  const datesWrong=mode==="night"?nightProblem(startDate):dateRangeProblem(startDate,endDate,{today:today()});
 
   const questions=[
     {
@@ -6207,7 +6218,7 @@ function TripQuiz({group,userLocation,departure,setPlaceOverride,saveDeparture,t
   // not after every question has been answered for a plan that cannot start.
   const takenNow=mode?taken?.[isNight?"night":"trip"]||null:null;
   const canNext=isDateStep
-    ?(takenNow?false:isNight?!!startDate:(startDate&&endDate&&nights>0))
+    ?(takenNow?false:isNight?!!startDate&&!datesWrong:(startDate&&endDate&&nights>0&&!datesWrong))
     // `free` as well as `optional`, matching the taste quiz: a question with
     // nothing to pick from cannot be answered by picking, and a free one
     // that was ever made required would otherwise trap somebody on it.
@@ -6371,7 +6382,7 @@ function TripQuiz({group,userLocation,departure,setPlaceOverride,saveDeparture,t
                 <div style={{flex:1}}>
                   <div style={{fontSize:12,color:C.t3,marginBottom:6}}>Which night</div>
                   <input aria-label="Which night" type="date" className="inp" value={startDate}
-                    min={today()}
+                    min={today()} {...fieldProps("bad-tripdates",datesWrong?.field==="start")}
                     onChange={e=>setStartDate(e.target.value)} style={{color:C.t1}}/>
                 </div>
                 <div style={{flex:1}}>
@@ -6394,16 +6405,17 @@ function TripQuiz({group,userLocation,departure,setPlaceOverride,saveDeparture,t
             <div style={{flex:1}}>
               <div style={{fontSize:12,color:C.t3,marginBottom:6}}>Departure</div>
               <input aria-label="First day" type="date" className="inp" value={startDate}
-                min={today()}
+                min={today()} {...fieldProps("bad-tripdates",datesWrong?.field==="start")}
                 onChange={e=>setStartDate(e.target.value)} style={{color:C.t1}}/>
             </div>
             <div style={{flex:1}}>
               <div style={{fontSize:12,color:C.t3,marginBottom:6}}>Return</div>
               <input aria-label="Last day" type="date" className="inp" value={endDate}
-                min={startDate} onChange={e=>setEndDate(e.target.value)} style={{color:C.t1}}/>
+                min={startDate||today()} onChange={e=>setEndDate(e.target.value)} style={{color:C.t1}} {...fieldProps("bad-tripdates",datesWrong?.field==="end")}/>
             </div>
           </div>
           )}
+          {!takenNow&&(isNight||mode==="trip")&&<FieldNote id="bad-tripdates" text={datesWrong?.text}/>}
           {!isNight&&!takenNow&&nights>0&&(
             <div style={{textAlign:"center",padding:"14px",background:C.accentDim,
               border:"1px solid "+C.accentBorder,borderRadius:14,marginBottom:16}}>
@@ -8683,11 +8695,25 @@ function CreatePlanFlow({onBack,replace,groups,updateGroup,um,toast,defaultGroup
     return"per person, everything included";
   };
 
+  // A dinner has one date; a trip has two, at least a night apart.
+  const datesWrong=isEvent?nightProblem(eventDate):dateRangeProblem(startDate,endDate,{today:today()});
+  // A grey button says no without saying why. This is the why.
+  const stillNeeded=()=>{
+    const label=STEPS[step];
+    if(canContinue())return null;
+    if(label==="Type")return gid?"Pick what kind of plan this is to carry on.":"Pick who's going to carry on.";
+    if(label==="Where")return "Pick a place from the list to carry on.";
+    if(label==="When")return datesWrong?null:isEvent?"Pick a date to carry on.":"Pick your first and last day to carry on.";
+    if(label==="Stay")return "Pick where to stay to carry on.";
+    if(label==="Budget")return "Type a budget per person to carry on.";
+    return null;
+  };
   const canContinue=()=>{
     const label=STEPS[step];
     if(label==="Type")return !!(gid&&planType);
     if(label==="Where")return !!(where?.city);
     if(label==="When"){
+      if(datesWrong)return false;
       if(isEvent)return !!(eventDate);
       return !!(startDate&&endDate&&nights()>0);
     }
@@ -9027,7 +9053,8 @@ function CreatePlanFlow({onBack,replace,groups,updateGroup,um,toast,defaultGroup
                 </div>
                 <div style={{marginBottom:12}}>
                   <div style={{fontSize:11,color:C.t3,textTransform:"uppercase",letterSpacing:".06em",marginBottom:6}}>Date</div>
-                  <input aria-label="Date" type="date" className="inp" value={eventDate} min={today()} onChange={e=>setEventDate(e.target.value)} style={{color:C.t1}}/>
+                  <input aria-label="Date" type="date" className="inp" value={eventDate} min={today()} {...fieldProps("bad-plandates",datesWrong)} onChange={e=>setEventDate(e.target.value)} style={{color:C.t1}}/>
+                  <FieldNote id="bad-plandates" text={datesWrong?.text}/>
                 </div>
                 {planType==="restaurant"&&(
                   <div style={{marginBottom:14}}>
@@ -9091,13 +9118,14 @@ function CreatePlanFlow({onBack,replace,groups,updateGroup,um,toast,defaultGroup
                 <div style={{display:"flex",gap:10,marginBottom:12}}>
                   <div style={{flex:1}}>
                     <div style={{fontSize:11,color:C.t3,textTransform:"uppercase",letterSpacing:".06em",marginBottom:6}}>{isWeekend?"Friday":"Departure"}</div>
-                    <input aria-label="First day" type="date" className="inp" value={startDate} min={today()} onChange={e=>pickStart(e.target.value)} style={{color:C.t1}}/>
+                    <input aria-label="First day" type="date" className="inp" value={startDate} min={today()} {...fieldProps("bad-plandates",datesWrong?.field==="start")} onChange={e=>pickStart(e.target.value)} style={{color:C.t1}}/>
                   </div>
                   <div style={{flex:1}}>
                     <div style={{fontSize:11,color:C.t3,textTransform:"uppercase",letterSpacing:".06em",marginBottom:6}}>{isWeekend?"Sunday":"Return"}</div>
-                    <input aria-label="Last day" type="date" className="inp" value={endDate} min={startDate} onChange={e=>pickEnd(e.target.value)} style={{color:C.t1}}/>
+                    <input aria-label="Last day" type="date" className="inp" value={endDate} min={startDate||today()} {...fieldProps("bad-plandates",datesWrong?.field==="end")} onChange={e=>pickEnd(e.target.value)} style={{color:C.t1}}/>
                   </div>
                 </div>
+                <FieldNote id="bad-plandates" text={datesWrong?.text}/>
                 {suggestedNights>0&&(
                   <div style={{fontSize:12,color:C.t3,marginBottom:12,lineHeight:1.5}}>
                     The idea was {suggestedNights} night{suggestedNights===1?"":"s"}, so the return date follows the first day. Change either.
@@ -9298,6 +9326,7 @@ function CreatePlanFlow({onBack,replace,groups,updateGroup,um,toast,defaultGroup
           </div>
         )}
 
+        {stillNeeded()&&<div style={{fontSize:12,color:C.t2,textAlign:"center",paddingTop:14,lineHeight:1.45}}>{stillNeeded()}</div>}
         <div style={{display:"flex",gap:10,paddingTop:16,paddingBottom:30}}>
           {step>0&&<button className="bs" style={{flex:1}} onClick={()=>setStep(s=>s-1)}>← Back</button>}
           {step===0&&<button className="bs" style={{flex:1}} onClick={handleBack}>Cancel</button>}
@@ -11656,6 +11685,9 @@ function SettleUpScreen({onBack,planId,groupId,groups,um,toast,me}){
     catch(e){toast(value);}
   };
   const dismissAsk=()=>{try{localStorage.setItem(`${SETTLE_HANDLE_ASKED}:${me||""}`,"1");}catch(e){}setAskDismissed(true);};
+  // Which handle was refused and why; typing in any of them clears it.
+  const [badHandles,setBadHandles]=useState({});
+  useEffect(()=>{setBadHandles({});},[handles]);
   const saveHandles=async()=>{
     if(savingHandles)return;
     const body={};
@@ -11667,7 +11699,7 @@ function SettleUpScreen({onBack,planId,groupId,groups,um,toast,me}){
     try{
       const r=await fetch("/api/profile",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
       const d=await r.json().catch(()=>({}));
-      if(!r.ok)throw new Error(d.error||"Couldn't save that — try again");
+      if(!r.ok){setBadHandles(d.fields||{});throw new Error(d.error||"Couldn't save that — try again");}
       dismissAsk();
       toast("Saved — friends who owe you can pay you there now");
       await load();
@@ -11713,12 +11745,15 @@ function SettleUpScreen({onBack,planId,groupId,groups,um,toast,me}){
               <div style={{padding:14,background:C.accentDim,border:`1px solid ${C.accentText}`,borderRadius:14,marginBottom:14}}>
                 <div style={{fontSize:13.5,color:C.t1,fontWeight:600,marginBottom:4}}>Add your Venmo so friends can pay you back</div>
                 <div style={{fontSize:12,color:C.t2,lineHeight:1.5,marginBottom:10}}>Only people who owe you see it. Any one is enough.</div>
-                <input className="inp" placeholder="Venmo username" aria-label="Venmo username" value={handles.venmo}
+                <input className="inp" placeholder="Venmo username" aria-label="Venmo username" {...fieldProps("bad-venmo",badHandles.venmoHandle)} value={handles.venmo}
                   onChange={e=>setHandles(h=>({...h,venmo:e.target.value}))} style={{width:"100%",marginBottom:8,color:C.t1}}/>
-                <input className="inp" placeholder="$Cashtag" aria-label="Cash App $Cashtag" value={handles.cashtag}
+                <FieldNote id="bad-venmo" text={badHandles.venmoHandle}/>
+                <input className="inp" placeholder="$Cashtag" aria-label="Cash App $Cashtag" {...fieldProps("bad-cashtag",badHandles.cashtag)} value={handles.cashtag}
                   onChange={e=>setHandles(h=>({...h,cashtag:e.target.value}))} style={{width:"100%",marginBottom:8,color:C.t1}}/>
-                <input className="inp" placeholder="Zelle email or phone" aria-label="Zelle email or phone" value={handles.zelle}
+                <FieldNote id="bad-cashtag" text={badHandles.cashtag}/>
+                <input className="inp" placeholder="Zelle email or phone" aria-label="Zelle email or phone" {...fieldProps("bad-zelle",badHandles.zelleContact)} value={handles.zelle}
                   onChange={e=>setHandles(h=>({...h,zelle:e.target.value}))} style={{width:"100%",marginBottom:10,color:C.t1}}/>
+                <FieldNote id="bad-zelle" text={badHandles.zelleContact}/>
                 <div style={{display:"flex",gap:8}}>
                   <button className="bp" style={{flex:1}} disabled={savingHandles} onClick={saveHandles}>{savingHandles?"Saving…":"Save"}</button>
                   <button className="bs" style={{flex:1}} onClick={dismissAsk}>Not now</button>
@@ -12002,8 +12037,9 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
     setSavingDates(false);
   };
 
+  const myDatesWrong=dateRangeProblem(myFrom,myTo,{today:today(),overnight:false});
   const saveMyDates=async()=>{
-    if(savingDates||!myFrom||!myTo||myTo<myFrom)return;
+    if(savingDates||!myFrom||!myTo||myDatesWrong)return;
     if(isTempId(planId)){toast("This trip is still saving — try again in a moment");return;}
     setSavingDates(true);
     try{
@@ -13002,11 +13038,12 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
                     </div>
                   )}
                   <div style={{display:"flex",gap:8}}>
-                    <input aria-label="Dates that work for you, from" type="date" className="inp" value={myFrom} onChange={e=>setMyFrom(e.target.value)} style={{flex:1,minWidth:0,color:C.t1}}/>
-                    <input aria-label="Dates that work for you, to" type="date" className="inp" value={myTo} min={myFrom||undefined} onChange={e=>setMyTo(e.target.value)} style={{flex:1,minWidth:0,color:C.t1}}/>
+                    <input aria-label="Dates that work for you, from" type="date" min={today()} {...fieldProps("bad-mydates",myDatesWrong?.field==="start")} className="inp" value={myFrom} onChange={e=>setMyFrom(e.target.value)} style={{flex:1,minWidth:0,color:C.t1}}/>
+                    <input aria-label="Dates that work for you, to" type="date" {...fieldProps("bad-mydates",myDatesWrong?.field==="end")} className="inp" value={myTo} min={myFrom||today()} onChange={e=>setMyTo(e.target.value)} style={{flex:1,minWidth:0,color:C.t1}}/>
                   </div>
+                  <FieldNote id="bad-mydates" text={myDatesWrong?.text}/>
                   <div style={{display:"flex",gap:8,marginTop:10}}>
-                    <button className="bs" style={{flex:2}} disabled={savingDates||!myFrom||!myTo||myTo<myFrom} onClick={saveMyDates}>
+                    <button className="bs" style={{flex:2}} disabled={savingDates||!myFrom||!myTo||!!myDatesWrong} onClick={saveMyDates}>
                       {savingDates?"Saving…":"These dates work for me"}
                     </button>
                     {/* Somebody with no constraints should not have to invent
@@ -13953,7 +13990,7 @@ function EditItineraryScreen({onBack,planId,groupId,groups,updateGroup,toast,sav
   const timing=tripTiming({startDate:plan.startDate,endDate:plan.endDate},today());
 
   const tIc={flight:"✈️",hotel:"🏨",activity:"🎯",restaurant:"🍽️",transport:"🚗"};
-  const addItem=()=>{if(!ni.title)return;setItems(p=>[...p,{...ni,filled:!!ni.conf}]);setNi({time:"",title:"",sub:"",type:"activity",conf:""});setAdding(false);setDirty(true);};
+  const addItem=()=>{if(!ni.title.trim())return;setItems(p=>[...p,{...ni,filled:!!ni.conf}]);setNi({time:"",title:"",sub:"",type:"activity",conf:""});setAdding(false);setDirty(true);};
   const rm=idx=>{setItems(p=>p.filter((_,i)=>i!==idx));setDirty(true);};
   const save=async()=>{
     if(saving)return;
@@ -14031,7 +14068,7 @@ function EditItineraryScreen({onBack,planId,groupId,groups,updateGroup,toast,sav
           <input aria-label="Details or location" className="inp" style={{marginBottom:8,fontSize:13}} placeholder="Details or location" value={ni.sub} onChange={e=>setNi(n=>({...n,sub:e.target.value}))}/>
           <input aria-label="Confirmation number" className="inp" style={{marginBottom:12,fontSize:13}} placeholder="Confirmation number (if booked)" value={ni.conf} onChange={e=>setNi(n=>({...n,conf:e.target.value}))}/>
           <div style={{display:"flex",gap:8}}>
-            <button className="bsm bsm-p" style={{flex:1}} onClick={addItem} disabled={!ni.title}>Add item</button>
+            <button className="bsm bsm-p" style={{flex:1}} onClick={addItem} disabled={!ni.title.trim()}>Add item</button>
             <button className="bsm bsm-g" style={{flex:1}} onClick={()=>setAdding(false)}>Cancel</button>
           </div>
         </div>
@@ -15833,6 +15870,9 @@ function ProfileScreen({toast,user,onSignOut,theme,chooseTheme,push,onIdentityCh
 
   // ── Travel documents ───────────────────────────────────────────────────
   const [docDraft,setDocDraft]=useState({});
+  // The field the server refused, and why. Anything typed clears it, and so
+  // does moving to another page of the profile.
+  const [bad,setBad]=useState({});
   const saveDoc=async(field,value)=>{
     if(busy)return;setBusy(field);
     try{
@@ -15841,7 +15881,7 @@ function ProfileScreen({toast,user,onSignOut,theme,chooseTheme,push,onIdentityCh
         body:JSON.stringify({[field]:value||null}),
       });
       const d=await r.json().catch(()=>({}));
-      if(!r.ok)throw new Error(d.error||"Couldn't save that");
+      if(!r.ok){setBad(d.fields||{});throw new Error(d.error||"Couldn't save that");}
       setDocDraft(x=>({...x,[field]:undefined}));
       toast(value?"Saved":"Removed");
       await load();
@@ -15853,6 +15893,7 @@ function ProfileScreen({toast,user,onSignOut,theme,chooseTheme,push,onIdentityCh
   const [loyName,setLoyName]=useState("");
   const [loyTier,setLoyTier]=useState("");
   const [loyNum,setLoyNum]=useState("");
+  useEffect(()=>{setBad({});},[section,docDraft,loyName,loyTier,loyNum]);
   const addLoyalty=async()=>{
     if(busy||!loyName.trim())return;setBusy("loyalty");
     try{
@@ -15861,7 +15902,7 @@ function ProfileScreen({toast,user,onSignOut,theme,chooseTheme,push,onIdentityCh
         body:JSON.stringify({programName:loyName.trim(),tier:loyTier.trim()||undefined,number:loyNum.trim()||undefined}),
       });
       const d=await r.json().catch(()=>({}));
-      if(!r.ok)throw new Error(d.error||"Couldn't add that programme");
+      if(!r.ok){setBad(d.fields||{});throw new Error(d.error||"Couldn't add that programme");}
       setLoyName("");setLoyTier("");setLoyNum("");
       toast("Added — we'll use it when we price things");await load();
     }catch(e){toast(e.message);}
@@ -15947,7 +15988,7 @@ function ProfileScreen({toast,user,onSignOut,theme,chooseTheme,push,onIdentityCh
           method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),
         });
         const d=await r.json().catch(()=>({}));
-        if(!r.ok)throw new Error(d.error||"Couldn't save that");
+        if(!r.ok){setBad(d.fields||{});throw new Error(d.error||"Couldn't save that");}
         setDocDraft(x=>({...x,__first:undefined,__air:undefined,__city:undefined}));
         toast("Saved");await load();
         // The greeting reads the app's copy of the user, not this screen's,
@@ -15963,7 +16004,9 @@ function ProfileScreen({toast,user,onSignOut,theme,chooseTheme,push,onIdentityCh
         <div style={{padding:"0 20px 18px"}}>
           <div className="sl" style={{marginBottom:8}}>What should we call you?</div>
           <input aria-label="First name" className="inp" value={firstDraft} placeholder="First name"
+            {...fieldProps("bad-first",bad.firstName)}
             onChange={e=>setDocDraft(x=>({...x,__first:e.target.value}))}/>
+          <FieldNote id="bad-first" text={bad.firstName}/>
           <div style={{fontSize:11.5,color:C.t3,marginTop:8,lineHeight:1.5}}>
             Used on your home screen and wherever your group sees you.
           </div>
@@ -15976,8 +16019,10 @@ function ProfileScreen({toast,user,onSignOut,theme,chooseTheme,push,onIdentityCh
               style={{width:96,textTransform:"uppercase",fontWeight:600,letterSpacing:".08em"}}
               onChange={e=>setDocDraft(x=>({...x,__air:e.target.value}))}/>
             <input aria-label="Home city" className="inp" value={cityDraft} placeholder="San Francisco, CA" style={{flex:1}}
+              {...fieldProps("bad-home",bad.homeCity)}
               onChange={e=>setDocDraft(x=>({...x,__city:e.target.value}))}/>
           </div>
+          <FieldNote id="bad-home" text={bad.homeAirport||bad.homeCity}/>
           {!airValid&&(
             <div style={{fontSize:12,color:C.red,marginTop:8}}>
               An airport code is three letters, like SFO or JFK.
@@ -16063,7 +16108,7 @@ function ProfileScreen({toast,user,onSignOut,theme,chooseTheme,push,onIdentityCh
           method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),
         });
         const d=await r.json().catch(()=>({}));
-        if(!r.ok)throw new Error(d.error||"Couldn't save that");
+        if(!r.ok){setBad(d.fields||{});throw new Error(d.error||"Couldn't save that");}
         setDocDraft(x=>({...x,__fFirst:undefined,__last:undefined,__dob:undefined,__gender:undefined,__phone:undefined}));
         toast("Saved");await load();
         if(body.firstName!==undefined)onIdentityChange?.();
@@ -16084,10 +16129,11 @@ function ProfileScreen({toast,user,onSignOut,theme,chooseTheme,push,onIdentityCh
           <div className="sl" style={{marginBottom:8}}>Name, as printed on your ID</div>
           <div style={{display:"flex",gap:8}}>
             <input aria-label="Legal first name" className="inp" value={firstDraft} placeholder="First"
-              style={{flex:1}} onChange={ev=>setDocDraft(x=>({...x,__fFirst:ev.target.value}))}/>
+              style={{flex:1}} {...fieldProps("bad-legal",bad.firstName)} onChange={ev=>setDocDraft(x=>({...x,__fFirst:ev.target.value}))}/>
             <input aria-label="Legal last name" className="inp" value={lastDraft} placeholder="Last"
-              style={{flex:1}} onChange={ev=>setDocDraft(x=>({...x,__last:ev.target.value}))}/>
+              style={{flex:1}} {...fieldProps("bad-legal",bad.lastName)} onChange={ev=>setDocDraft(x=>({...x,__last:ev.target.value}))}/>
           </div>
+          <FieldNote id="bad-legal" text={bad.firstName||bad.lastName}/>
           <div style={{fontSize:11.5,color:C.t3,marginTop:8,lineHeight:1.5}}>
             This is the same name your group already sees. A ticket that doesn't match
             your ID is refused at the gate, so a nickname here costs a flight.
@@ -16098,7 +16144,9 @@ function ProfileScreen({toast,user,onSignOut,theme,chooseTheme,push,onIdentityCh
           <div className="sl" style={{marginBottom:8}}>Date of birth</div>
           <input aria-label="Date of birth" className="inp" type="date" value={dobDraft}
             max={today()}
+            {...fieldProps("bad-dob",bad.dateOfBirth)}
             onChange={ev=>setDocDraft(x=>({...x,__dob:ev.target.value}))}/>
+          <FieldNote id="bad-dob" text={bad.dateOfBirth}/>
           {!dobValid&&(
             <div style={{fontSize:12,color:C.red,marginTop:8}}>
               A date of birth looks like 1991-04-02.
@@ -16110,7 +16158,9 @@ function ProfileScreen({toast,user,onSignOut,theme,chooseTheme,push,onIdentityCh
           <div className="sl" style={{marginBottom:8}}>Phone number</div>
           <input aria-label="Phone number" className="inp" type="tel" value={phoneDraft}
             placeholder="+1 555 123 4567"
+            {...fieldProps("bad-phone",bad.phone)}
             onChange={ev=>setDocDraft(x=>({...x,__phone:ev.target.value}))}/>
+          <FieldNote id="bad-phone" text={bad.phone}/>
           <div style={{fontSize:11.5,color:C.t3,marginTop:8,lineHeight:1.5}}>
             The airline's requirement, not ours — it is how they reach you when a
             flight moves. No ticket is issued without one.
@@ -16191,9 +16241,14 @@ function ProfileScreen({toast,user,onSignOut,theme,chooseTheme,push,onIdentityCh
               </div>
               {editing?(
                 <>
-                  <input className="inp" value={draft} autoFocus
+                  <input className="inp" value={draft} autoFocus aria-label={d.label}
+                    {...fieldProps(`bad-${d.key}`,bad[d.key])}
                     onChange={e=>setDocDraft(x=>({...x,[d.key]:e.target.value}))}
                     placeholder={d.label}/>
+                  <FieldNote id={`bad-${d.key}`} text={bad[d.key]}/>
+                  {draft.trim().length>0&&draft.trim().length<4&&(
+                    <div style={{fontSize:12,color:C.t2,marginTop:6}}>At least 4 characters.</div>
+                  )}
                   <div style={{display:"flex",gap:8,marginTop:8}}>
                     <button className="bs" style={{flex:1}} disabled={busy===d.key}
                       onClick={()=>setDocDraft(x=>({...x,[d.key]:undefined}))}>Cancel</button>
@@ -16241,11 +16296,14 @@ function ProfileScreen({toast,user,onSignOut,theme,chooseTheme,push,onIdentityCh
         <div style={{padding:"16px 20px 30px",borderTop:`1px solid ${C.border}`,marginTop:8}}>
           <div className="sl" style={{marginBottom:10}}>Add a programme</div>
           <input aria-label="Loyalty programme" className="inp" value={loyName} onChange={e=>setLoyName(e.target.value)}
-            placeholder="Programme, e.g. United MileagePlus" style={{marginBottom:8}}/>
+            placeholder="Programme, e.g. United MileagePlus" style={{marginBottom:8}} {...fieldProps("bad-programme",bad.programName)}/>
+          <FieldNote id="bad-programme" text={bad.programName}/>
           <input aria-label="Tier" className="inp" value={loyTier} onChange={e=>setLoyTier(e.target.value)}
-            placeholder="Tier (optional)" style={{marginBottom:8}}/>
+            placeholder="Tier (optional)" style={{marginBottom:8}} {...fieldProps("bad-tier",bad.tier)}/>
+          <FieldNote id="bad-tier" text={bad.tier}/>
           <input aria-label="Membership number" className="inp" value={loyNum} onChange={e=>setLoyNum(e.target.value)}
-            placeholder="Membership number (optional, encrypted)" style={{marginBottom:12}}/>
+            placeholder="Membership number (optional, encrypted)" style={{marginBottom:12}} {...fieldProps("bad-number",bad.number)}/>
+          <FieldNote id="bad-number" text={bad.number}/>
           <button className="bp" disabled={busy==="loyalty"||!loyName.trim()} onClick={addLoyalty}>
             {busy==="loyalty"?"Adding…":"Add programme"}
           </button>
@@ -17243,7 +17301,7 @@ export default function ReachApp({realUser,onSignOut}={}){
         // leave a ghost that every later write will 404 against.
         console.error("[saveGroupToServer]",res.status,payload);
         setGroups(gs=>gs.filter(g=>g.id!==group.id));
-        showToast("Couldn't create that group — please try again");
+        showToast(res.status===400&&payload?.error?payload.error:"Couldn't create that group — please try again");
         return null;
       }else{
         const res=await fetch(`/api/groups/${group.id}`,{

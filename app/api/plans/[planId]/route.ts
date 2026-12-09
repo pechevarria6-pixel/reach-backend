@@ -8,6 +8,7 @@ import { refundsOpen } from '@/lib/refunds';
 import { impactOfDateChange, describeImpact, needsConfirmation, stillWorksFor, blocksDateChange } from '@/lib/date-change';
 import { atVersion } from '@/lib/booking/claim';
 import { z } from 'zod';
+import { refusal } from '@/lib/field-errors';
 import { track } from '@/lib/track';
 import { cachedDestinationPhoto } from '@/lib/discovery/destination-photo';
 import { within } from '@/lib/deadline';
@@ -114,7 +115,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { planId: st
   const parsed = UpdatePlanSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json(
-      { error: 'Invalid request', details: parsed.error.flatten() },
+      { ...refusal(parsed.error), details: parsed.error.flatten() },
       { status: 400 }
     );
   }

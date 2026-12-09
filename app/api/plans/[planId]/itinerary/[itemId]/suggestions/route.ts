@@ -64,7 +64,7 @@ export async function POST(req: NextRequest, { params }: { params: { planId: str
   const ctx = await requirePlanMember(params.planId);
   if (isFail(ctx)) return ctx.error;
   const parsed = Body.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: 'Invalid request', details: parsed.error.flatten() }, { status: 400 });
+  if (!parsed.success) return NextResponse.json({ error: "That suggestion didn't come through. Keep any note under 280 characters and try again.", details: parsed.error.flatten() }, { status: 400 });
   const body = parsed.data;
 
   const got = await readLine(ctx, params.itemId);

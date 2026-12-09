@@ -4,6 +4,7 @@ import { pushSender } from '@/lib/push';
 import { requireUser, isFail } from '@/lib/auth';
 import { normalizeEmail, newInviteToken, INVITE_TTL_DAYS } from '@/lib/invites';
 import { z } from 'zod';
+import { refusal } from '@/lib/field-errors';
 import { withoutOthersEmails } from '@/lib/member-privacy';
 
 const CreateGroupSchema = z.object({
@@ -77,7 +78,7 @@ export async function POST(req: NextRequest) {
   const parsed = CreateGroupSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json(
-      { error: 'Invalid request', details: parsed.error.flatten() },
+      { ...refusal(parsed.error), details: parsed.error.flatten() },
       { status: 400 }
     );
   }

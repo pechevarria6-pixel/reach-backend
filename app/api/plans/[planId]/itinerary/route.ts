@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireUser, isFail } from '@/lib/auth';
 import { z } from 'zod';
+import { refusal } from '@/lib/field-errors';
 import { replaceItinerary, outcomeMessage } from '@/lib/itinerary-replace';
 import { reconcileBookings } from '@/lib/itinerary-bookings';
 import { rowFromItem } from '@/lib/contracts/itinerary-item';
@@ -34,7 +35,7 @@ export async function POST(req: NextRequest, { params }: { params: { planId: str
   const parsed = ItemSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json(
-      { error: 'Invalid request', details: parsed.error.flatten() },
+      { ...refusal(parsed.error), details: parsed.error.flatten() },
       { status: 400 }
     );
   }
