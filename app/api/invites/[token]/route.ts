@@ -8,6 +8,7 @@
 // with a different address than the one that was invited.
 import { tellJoined } from '@/lib/joined-note';
 import { pushSender } from '@/lib/push';
+import { askedUser } from '@/lib/ask-to-join';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireUser, isFail } from '@/lib/auth';
 import { createServerClient } from '@/lib/supabase';
@@ -57,11 +58,16 @@ export async function POST(_req: NextRequest, { params }: { params: { token: str
 
   const { data: invite } = await ctx.db
     .from('group_invites')
-    .select('id, group_id, role, status, expires_at')
+    .select('id, group_id, role, status, expires_at, email')
     .eq('token', params.token)
     .maybeSingle();
 
   if (!invite) return NextResponse.json({ error: "We can't find that invite. Ask whoever sent it for a fresh link." }, { status: 404 });
+  // Asked by name: it is that person's to take, and not a link to pass on.
+  const asked = askedUser(invite.email);
+  if (asked && asked !== ctx.user.id) {
+    return NextResponse.json({ error: 'This invitation is for somebody else. Ask whoever sent it for one of your own.' }, { status: 403 });
+  }
   if (invite.status !== 'pending') {
     return NextResponse.json({ error: `This invite was already ${invite.status}` }, { status: 409 });
   }

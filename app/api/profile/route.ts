@@ -176,6 +176,7 @@ export async function GET() {
       analytics: row.consent_analytics ?? true,
       marketing: row.consent_marketing ?? false,
       thirdParty: row.consent_third_party ?? false,
+      findable: row.findable_by_name ?? true,
     },
     deletion: row.deletion_requested_at
       ? { requestedAt: row.deletion_requested_at, scheduledFor: row.deletion_scheduled_at }

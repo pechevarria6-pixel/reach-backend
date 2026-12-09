@@ -1,64 +1,65 @@
-// ─── GET /api/users/search?q= — find someone you already travel with ─────
-// This used to answer any signed-in caller with every account whose name or
-// address matched, address included. Two letters at a time — "gm", "ai" —
-// walked the whole user table, ten rows a page, and handed back working email
-// addresses belonging to strangers.
+// ─── GET /api/users/search?q= — find somebody by name ────────────────────
+// This once answered any signed-in caller with every account whose name or
+// address matched, address included, two letters at a time. It was then cut
+// down to people who already share a group with the caller, and testers
+// could not find their friends (2026-12-02, item 4).
 //
-// Two changes. It searches only people who share a group with the caller, so
-// the answer is drawn from their own circle rather than the database; and it
-// never returns an address. Somebody not yet in a shared group is added by
-// email through POST /api/groups/[id]/members, which sends them an invite and
-// tells the caller nothing about whether that address already has an account.
+// Now: people you share a group with, from two letters; everybody else from
+// three, by the start of a name, unless they have turned it off in Privacy.
+// A name and a photo, never an address, and only so many searches an hour.
+// Finding somebody does not put them in a group — lib/ask-to-join.ts.
 import { NextRequest, NextResponse } from 'next/server';
 import { requireUser, isFail } from '@/lib/auth';
+import { circleOf } from '@/lib/ask-to-join';
+import { allowance } from '@/lib/rate-limit';
+
+const SEARCHES_PER_HOUR = 200;
+const LIMIT = 10;
 
 export async function GET(req: NextRequest) {
-  // Through the one boundary, so the Clerk id is turned into this app's id
-  // once and nothing downstream has to know there are two kinds.
   const ctx = await requireUser();
   if (isFail(ctx)) return ctx.error;
 
   const raw = req.nextUrl.searchParams.get('q') || '';
-  // PostgREST parses .or() as an expression: an unescaped comma, paren, or
-  // backslash in the term rewrites the filter rather than matching text.
-  const q = raw.trim().replace(/[,()\\%*]/g, '').slice(0, 60);
+  // PostgREST parses .or() as an expression: an unescaped comma, paren, quote
+  // or backslash rewrites the filter, and % _ * are wildcards, so "___"
+  // would be three letters that match everybody.
+  const q = raw.trim().replace(/[,()\\%*_".:]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
   if (q.length < 2) return NextResponse.json({ users: [] });
 
-  // requireUser has already found or made the row, so there is no "who?"
-  // case left to handle here.
-  const supabase = ctx.db;
+  const circle = await circleOf(ctx.db, ctx.user.id);
+  if (!circle) return NextResponse.json({ error: 'Could not search just now' }, { status: 500 });
 
-  // The groups the caller is in, then everybody in those groups.
-  const { data: mine, error: minesError } = await supabase
-    .from('group_members').select('group_id').eq('user_id', ctx.user.id);
-  if (minesError) {
-    console.error('[users/search] could not read the caller\'s groups', minesError);
-    return NextResponse.json({ error: 'Could not search just now' }, { status: 500 });
+  let known: { id: string; name: string | null; avatar_url: string | null }[] = [];
+  if (circle.size) {
+    const { data, error } = await ctx.db.from('users').select('id, name, avatar_url')
+      .in('id', [...circle]).ilike('name', `%${q}%`).limit(LIMIT);
+    if (error) {
+      console.error('[users/search] query failed', { code: error.code });
+      return NextResponse.json({ error: 'Could not search just now' }, { status: 500 });
+    }
+    known = data ?? [];
   }
-  const groupIds = (mine || []).map(r => r.group_id);
-  if (!groupIds.length) return NextResponse.json({ users: [] });
+  const inCircle = known.map(u => ({ ...u, knows: true }));
+  if (q.length < 3 || known.length >= LIMIT) return NextResponse.json({ users: inCircle });
 
-  const { data: circle, error: circleError } = await supabase
-    .from('group_members').select('user_id').in('group_id', groupIds);
-  if (circleError) {
-    console.error('[users/search] could not read group members', circleError);
-    return NextResponse.json({ error: 'Could not search just now' }, { status: 500 });
-  }
-  const ids = [...new Set((circle || []).map(r => r.user_id))].filter(id => id !== ctx.user.id);
-  if (!ids.length) return NextResponse.json({ users: [] });
-
-  // Names only. An address is never part of the answer, so a match cannot be
-  // turned back into somebody's email.
-  const { data: users, error } = await supabase
-    .from('users')
-    .select('id, name, avatar_url')
-    .in('id', ids)
-    .ilike('name', `%${q}%`)
-    .limit(10);
-  if (error) {
-    console.error('[users/search] query failed', error);
-    return NextResponse.json({ error: 'Could not search just now' }, { status: 500 });
+  // Counted before it is answered. If it cannot be counted, the wider search
+  // is not run: a limit that gives way is no limit on reading out names.
+  const used = await allowance(ctx.db, ctx.user.id, 'people_search', SEARCHES_PER_HOUR);
+  const { error: uncounted } = used.allowed
+    ? await ctx.db.from('audit_logs').insert({ user_id: ctx.user.id, action: 'people_search', resource: 'users', success: true })
+    : { error: null };
+  if (!used.allowed || uncounted) {
+    if (uncounted) console.error('[users/search] could not count the search', { code: uncounted.code });
+    return NextResponse.json({ users: inCircle });
   }
 
-  return NextResponse.json({ users: users || [] });
+  const { data: others, error: othersErr } = await ctx.db.from('users').select('id, name, avatar_url')
+    .eq('findable_by_name', true).is('deletion_requested_at', null).neq('id', ctx.user.id)
+    .or(`name.ilike.${q}%,name.ilike.% ${q}%`).limit(LIMIT * 2);
+  // Before sql/findable-by-name-2026-12-08.sql nobody has been able to say
+  // no, so nobody outside the circle is shown.
+  if (othersErr) console.error('[users/search] the wider search failed — has sql/findable-by-name-2026-12-08.sql run?', { code: othersErr.code });
+  const rest = (others ?? []).filter(u => !circle.has(String(u.id))).map(u => ({ ...u, knows: false }));
+  return NextResponse.json({ users: [...inCircle, ...rest].slice(0, LIMIT) });
 }

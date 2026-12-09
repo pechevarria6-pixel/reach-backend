@@ -9,6 +9,7 @@ import { normalizeEmail, newInviteToken, INVITE_TTL_DAYS } from '@/lib/invites';
 import { sendGroupInvite } from '@/lib/email';
 import { beforeJoining, afterJoining } from '@/lib/joining';
 import { tellJoined } from '@/lib/joined-note';
+import { circleOf, askToJoin } from '@/lib/ask-to-join';
 import { tellWhereLeavingCompletesTheVote } from '@/lib/vote-complete';
 import { announceWhereLeavingCompletesAnswers } from '@/lib/everyone-in';
 import { pushSender } from '@/lib/push';
@@ -46,6 +47,20 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       .from('group_members').select('id')
       .eq('group_id', params.id).eq('user_id', targetUser.id).maybeSingle();
     if (existing) return NextResponse.json({ error: 'Already a member' }, { status: 409 });
+
+    // Found by name and never in a group with the person adding them: they
+    // are asked, not added. An email address is different — somebody who
+    // has it was given it.
+    if (userId && userId !== ctx.user.id) {
+      const circle = await circleOf(supabase, ctx.user.id);
+      if (!circle) return NextResponse.json({ error: "We couldn't add them just now. Try again in a moment." }, { status: 503 });
+      if (!circle.has(userId)) {
+        const asked = await askToJoin(supabase, { groupId: params.id, by: ctx.user.id, userIds: [userId] }, pushSender());
+        if (!asked) return NextResponse.json({ error: "That invitation didn't send. Try again in a moment." }, { status: 503 });
+        if (!asked.length) return NextResponse.json({ error: "We can't find that person. Invite them by email instead." }, { status: 404 });
+        return NextResponse.json({ asked: true }, { status: 201 });
+      }
+    }
 
     // Whatever the trip already holds was booked without them, so they are
     // kept off it before they are let in — see lib/joining.ts.

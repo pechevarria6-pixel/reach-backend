@@ -4,6 +4,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireGroupMember, isFail } from '@/lib/auth';
 import { normalizeEmail } from '@/lib/invites';
+import { askedUser } from '@/lib/ask-to-join';
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const ctx = await requireGroupMember(params.id);
@@ -20,7 +21,14 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
   // Don't show invites that have aged out; the claim path retires them.
   const invites = (data || []).filter(i => new Date(i.expires_at).getTime() > now);
 
-  return NextResponse.json({ invites });
+  // Somebody asked by name is shown by name; their address is not the group's.
+  const ids = invites.map(i => askedUser(i.email)).filter((x): x is string => !!x);
+  const { data: people } = ids.length ? await ctx.db.from('users').select('id, name').in('id', ids) : { data: [] };
+  const nameOf = new Map((people ?? []).map(u => [String(u.id), u.name]));
+  return NextResponse.json({ invites: invites.map(i => {
+    const who = askedUser(i.email);
+    return who ? { ...i, email: null, name: nameOf.get(who) || 'Somebody on Reach' } : i;
+  }) });
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
