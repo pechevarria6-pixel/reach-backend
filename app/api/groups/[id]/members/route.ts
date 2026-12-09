@@ -52,10 +52,16 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     // has it was given it.
     if (userId && userId !== ctx.user.id) {
       const circle = await circleOf(supabase, ctx.user.id);
-      if (!circle) return NextResponse.json({ error: "We couldn't add them just now. Try again in a moment." }, { status: 503 });
+      if (!circle) {
+        console.error('[members POST] not added — could not read who they share a group with', { group: params.id });
+        return NextResponse.json({ error: "We couldn't add them just now. Try again in a moment." }, { status: 503 });
+      }
       if (!circle.has(userId)) {
         const asked = await askToJoin(supabase, { groupId: params.id, by: ctx.user.id, userIds: [userId] }, pushSender());
-        if (!asked) return NextResponse.json({ error: "That invitation didn't send. Try again in a moment." }, { status: 503 });
+        if (!asked) {
+          console.error('[members POST] the invitation was not saved', { group: params.id });
+          return NextResponse.json({ error: "That invitation didn't send. Try again in a moment." }, { status: 503 });
+        }
         if (!asked.length) return NextResponse.json({ error: "We can't find that person. Invite them by email instead." }, { status: 404 });
         return NextResponse.json({ asked: true }, { status: 201 });
       }

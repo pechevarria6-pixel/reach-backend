@@ -28,7 +28,10 @@ export async function GET(req: NextRequest) {
   if (q.length < 2) return NextResponse.json({ users: [] });
 
   const circle = await circleOf(ctx.db, ctx.user.id);
-  if (!circle) return NextResponse.json({ error: 'Could not search just now' }, { status: 500 });
+  if (!circle) {
+    console.error('[users/search] could not read who the caller shares a group with');
+    return NextResponse.json({ error: 'Could not search just now' }, { status: 500 });
+  }
 
   let known: { id: string; name: string | null; avatar_url: string | null }[] = [];
   if (circle.size) {
