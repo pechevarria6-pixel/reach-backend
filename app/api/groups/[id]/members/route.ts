@@ -12,6 +12,7 @@ import { tellJoined } from '@/lib/joined-note';
 import { tellWhereLeavingCompletesTheVote } from '@/lib/vote-complete';
 import { announceWhereLeavingCompletesAnswers } from '@/lib/everyone-in';
 import { pushSender } from '@/lib/push';
+import { dressPlan } from '@/lib/vote-dress';
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const ctx = await requireGroupMember(params.id);
@@ -175,7 +176,7 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
   // Both at once: each is a courtesy, and the person leaving waits on them.
   const send = pushSender();
   await Promise.all([
-    tellWhereLeavingCompletesTheVote(ctx.db, params.id, String(targetUserId), send),
+    tellWhereLeavingCompletesTheVote(ctx.db, params.id, String(targetUserId), send, dressPlan),
     announceWhereLeavingCompletesAnswers(ctx.db, params.id, String(targetUserId), send),
   ]);
   return NextResponse.json({ success: true });

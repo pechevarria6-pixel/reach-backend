@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ideasFrom, readIdeas, withDays, isOrganiser, mayPick, findDecision, tallyVotes, waitingTripIn,
+  ideasFrom, readIdeas, withDays, isOrganiser, mayPick, mayRun, findDecision, tallyVotes, waitingTripIn,
   voteTitles, patchDecides, daysDecision, ideasReadyCopy, shownTitle, pickedTitle,
   staleWaitingIn, patchCallsOff, calledOffCopy,
 } from '../../lib/trip-vote.ts';
@@ -22,18 +22,18 @@ test('the organiser is whoever set the trip up, or an admin', () => {
 });
 
 test('a member who is not the organiser may not pick for the group', () => {
-  assert.equal(mayPick({ role: 'member', createdBy: 'u1', userId: 'u2', memberCount: 4 }), false);
-  assert.equal(mayPick({ role: 'member', createdBy: 'u1', userId: 'u1', memberCount: 4 }), true);
-  assert.equal(mayPick({ role: 'admin', createdBy: 'u1', userId: 'u3', memberCount: 4 }), true);
+  assert.equal(mayRun({ role: 'member', createdBy: 'u1', userId: 'u2', memberCount: 4 }), false);
+  assert.equal(mayRun({ role: 'member', createdBy: 'u1', userId: 'u1', memberCount: 4 }), true);
+  assert.equal(mayRun({ role: 'admin', createdBy: 'u1', userId: 'u3', memberCount: 4 }), true);
 });
 
 test('a plan with no creator on record is not everybody\'s to pick', () => {
   // created_by is ON DELETE SET NULL. null === null must not make everybody the organiser.
-  assert.equal(mayPick({ role: 'member', createdBy: null, userId: 'u2', memberCount: 3 }), false);
+  assert.equal(mayRun({ role: 'member', createdBy: null, userId: 'u2', memberCount: 3 }), false);
 });
 
 test('somebody on their own always picks', () => {
-  assert.equal(mayPick({ role: 'member', createdBy: 'someone-else', userId: 'u1', memberCount: 1 }), true);
+  assert.equal(mayRun({ role: 'member', createdBy: 'someone-else', userId: 'u1', memberCount: 1 }), true);
 });
 
 // ─── One set of ideas per plan ──────────────────────────────────────────
@@ -314,16 +314,14 @@ test('days already written are kept unless the organiser asks again', () => {
 
 // ─── "Your trip ideas are ready" ────────────────────────────────────────
 
-test('the organiser is told to pick, not that they make the pick', () => {
-  const org = ideasReadyCopy({ night: false, fresh: false, count: 3, forOrganiser: true, organiserName: 'Sam' });
-  assert.doesNotMatch(org.body, /Sam/);
-  assert.match(org.body, /make the pick/);
-  const member = ideasReadyCopy({ night: false, fresh: false, count: 3, forOrganiser: false, organiserName: 'Sam' });
-  assert.match(member.body, /^Three ideas, .*Sam makes the pick once you've voted\.$/);
+test('everybody is told the same: most votes wins', () => {
+  const c = ideasReadyCopy({ night: false, fresh: false, count: 3 });
+  assert.match(c.body, /^Three ideas, .*The one with the most votes wins\.$/);
+  assert.doesNotMatch(c.body, /pick/);
 });
 
 test('one idea is "One idea", never "1 ideas"', () => {
-  const c = ideasReadyCopy({ night: true, fresh: false, count: 1, forOrganiser: false, organiserName: null });
+  const c = ideasReadyCopy({ night: true, fresh: false, count: 1 });
   assert.doesNotMatch(c.body + c.title, /1 ideas|idea for the night are/);
   assert.match(c.body, /^One idea,/);
   assert.equal(c.title, 'Your idea for the night is ready — vote');

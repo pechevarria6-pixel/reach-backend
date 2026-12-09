@@ -5,8 +5,8 @@
 // whole group — including people who had never seen the options.
 //
 // Now the ideas are saved on the plan (plans.trip_options), every member
-// sees the same three, votes and vetoes are recorded on the server, and only
-// the organiser makes the pick. This file is the part of that which is
+// sees the same three, votes and vetoes are recorded on the server, and the
+// vote decides (voteOutcome). This file is the part of that which is
 // decisions rather than database calls, so each rule can be tested on its
 // own:
 //
@@ -52,6 +52,10 @@ export interface SavedIdeas {
   foundBy: string;
   foundAt: string;
   options: TripIdea[];
+  /** A tie, put to a second vote between only the tied ideas. */
+  runoff?: { titles: string[]; startedAt: string } | null;
+  /** How the vote closed. Absent on a trip picked before votes decided. */
+  result?: { title: string; how: 'votes' | 'price'; at: string } | null;
 }
 
 const TIER_WORD: Record<string, string> = { saver: 'saver', on_budget: 'on budget', stretch: 'stretch' };
@@ -98,6 +102,9 @@ export function readIdeas(raw: unknown): SavedIdeas | null {
       && typeof (o as TripIdea).id === 'string' && typeof (o as TripIdea).title === 'string',
   );
   if (!options.length) return null;
+  const ro = r.runoff as { titles?: unknown; startedAt?: unknown } | null | undefined;
+  const level = Array.isArray(ro?.titles) ? options.map(o => o.title).filter(t => (ro!.titles as unknown[]).includes(t)) : [];
+  const runoff = level.length > 1 && typeof ro?.startedAt === 'string' ? { titles: level, startedAt: ro.startedAt } : null;
   return {
     set: r.set,
     rev: Number.isFinite(Number(r.rev)) ? Number(r.rev) : 1,
@@ -105,6 +112,8 @@ export function readIdeas(raw: unknown): SavedIdeas | null {
     foundBy: String(r.foundBy ?? ''),
     foundAt: String(r.foundAt ?? ''),
     options,
+    ...(runoff ? { runoff } : {}),
+    ...(r.result && typeof r.result === 'object' ? { result: r.result as SavedIdeas['result'] } : {}),
   };
 }
 
@@ -156,7 +165,7 @@ export function pickedTitle(idea: { destination: string; venueTitle?: unknown })
  */
 export function voteTitles(plan: { trip_options?: unknown; vote_options?: unknown }): string[] {
   const ideas = readIdeas(plan.trip_options);
-  if (ideas) return ideas.options.map(o => o.title);
+  if (ideas) return ideas.runoff?.titles ?? ideas.options.map(o => o.title);
   return Array.isArray(plan.vote_options) ? plan.vote_options.filter((t): t is string => typeof t === 'string') : [];
 }
 
@@ -173,19 +182,17 @@ export function daysDecision(p: { idea: { itinerary?: unknown[] | null } | null;
 }
 
 /**
- * "Your trip ideas are ready", as each person should read it. The organiser
- * is told to vote and then pick; everybody else is told who picks. A count
+ * "Your trip ideas are ready". Everybody is told the same thing, because
+ * everybody's vote counts the same. A count
  * of one is "One idea", never "1 ideas".
  */
 export function ideasReadyCopy(p: {
-  night: boolean; fresh: boolean; count: number; forOrganiser: boolean; organiserName: string | null;
+  night: boolean; fresh: boolean; count: number;
 }): { title: string; body: string } {
   const one = p.count === 1;
   const kind = p.night ? (one ? 'idea for the night is' : 'ideas for the night are') : (one ? 'trip idea is' : 'trip ideas are');
   const n = one ? 'One idea' : p.count === 2 ? 'Two ideas' : p.count === 3 ? 'Three ideas' : `${p.count} ideas`;
-  const next = p.forOrganiser
-    ? 'Vote, then make the pick once the group has.'
-    : p.organiserName ? `${p.organiserName} makes the pick once you've voted.` : "The pick is made once you've voted.";
+  const next = 'The one with the most votes wins.';
   return {
     title: p.fresh ? `New ${kind} ready — vote again` : `Your ${kind} ready — vote`,
     body: `${n}, built from everyone's answers. ${next}`,
@@ -204,13 +211,32 @@ export function isOrganiser(p: { role?: string | null; createdBy?: string | null
 }
 
 /**
- * Who may make the final pick. Somebody on their own always may — there is
- * nobody to wait for and no vote. In a group, only the organiser: the pick
- * is made for everybody, and it used to be made by whoever tapped first.
+ * Who may pick where a trip goes: somebody on their own, and nobody else. In
+ * a group the vote decides. It was the organiser's until 2026-12-08, and
+ * before that whoever tapped first.
  */
-export function mayPick(p: { role?: string | null; createdBy?: string | null; userId: string; memberCount: number }): boolean {
-  if (p.memberCount <= 1) return true;
-  return isOrganiser(p);
+export function mayPick(p: { memberCount: number }): boolean {
+  return p.memberCount <= 1;
+}
+
+/** Calling a plan off, or closing a vote on a place already set. */
+export function mayRun(p: { role?: string | null; createdBy?: string | null; userId: string; memberCount: number }): boolean {
+  return p.memberCount <= 1 || isOrganiser(p);
+}
+
+/**
+ * Whether a PATCH chooses where an undecided trip goes, as opposed to
+ * running it. Refused for everybody in a group, the organiser included.
+ */
+export function patchPicks(p: {
+  undecided: boolean; fields: Record<string, unknown>; onlyIfUndecided: boolean; pickOption: unknown;
+}): boolean {
+  if (p.onlyIfUndecided || p.pickOption != null) return true;
+  if (!p.undecided) return false;
+  if ('destination_style' in p.fields && p.fields.destination_style !== 'undecided') return true;
+  if ('vote_options' in p.fields) return true;
+  const s = p.fields.status;
+  return typeof s === 'string' && !['voting', 'cancelled'].includes(s);
 }
 
 /**
@@ -440,6 +466,87 @@ export function everyoneVotedCopy(p: {
 /** The group lane's name for planTally. */
 export function detailTally(p: Omit<Parameters<typeof planTally>[0], 'votes'> & { votes: VoteRow[] | null | undefined }) {
   return planTally({ ...p, votes: p.votes ?? [] });
+}
+
+// ─── How a vote closes ──────────────────────────────────────────────────
+
+const HOUR = 3_600_000;
+export const VOTE_HOURS = 48;
+export const RUNOFF_HOURS = 24;
+/** The least time anybody gets to vote on something happening very soon. */
+export const SHORT_HOURS = 2;
+
+export type VoteOutcome =
+  | { state: 'open'; closesAt: string | null }
+  | { state: 'runoff'; titles: string[] }
+  | { state: 'decided'; winner: string; how: 'votes' | 'price' };
+
+/**
+ * The owner's rule, 2026-12-08. A vote closes when everybody has voted, or
+ * 48 hours after the ideas were found. Most votes wins. A tie goes to one
+ * 24-hour runoff between the tied ideas; if that ties too, the cheaper wins.
+ *
+ * Three cases the rule leaves open:
+ *   - Nobody has voted by the deadline: there is nothing to go by, so the
+ *     48 hours start again from the first vote. Otherwise the first person
+ *     to turn up late would decide it alone.
+ *   - The plan starts before the time is up: the vote closes when its first
+ *     day begins, but never sooner than two hours after it opened.
+ *   - No time for a runoff before the plan starts: a tie goes by price.
+ *
+ * Vetoes are shown and do not decide, as before.
+ */
+export function voteOutcome(p: {
+  ideas: SavedIdeas;
+  votes: Array<VoteRow & { voted_at?: string | null }>;
+  memberIds: string[];
+  startDate: string | null;
+  now: Date;
+}): VoteOutcome {
+  const { ideas } = p;
+  const now = p.now.getTime();
+  const ms = (s: string | null | undefined) => { const t = Date.parse(String(s ?? '')); return Number.isFinite(t) ? t : null; };
+  if (p.memberIds.length <= 1) return { state: 'open', closesAt: null };
+
+  const runoffAt = ms(ideas.runoff?.startedAt);
+  const inRunoff = !!ideas.runoff && runoffAt !== null;
+  const titles = inRunoff ? ideas.runoff!.titles : ideas.options.map(o => o.title);
+  const members = new Set(p.memberIds);
+  const votes = p.votes.filter(v => titles.includes(v.option) && members.has(v.user_id)
+    && (!inRunoff || (ms(v.voted_at) ?? 0) >= runoffAt!));
+  const view = tallyVotes({ titles, votes, vetoes: [], memberIds: p.memberIds, me: '' });
+
+  const starts = ms(p.startDate);
+  const until = (from: number, hours: number) => {
+    const full = from + hours * HOUR;
+    return starts !== null && starts < full ? Math.max(from + SHORT_HOURS * HOUR, starts) : full;
+  };
+  let closes: number | null = inRunoff ? until(runoffAt!, RUNOFF_HOURS) : null;
+  if (!inRunoff) {
+    const found = ms(ideas.foundAt);
+    const first = votes.map(v => ms(v.voted_at)).filter((t): t is number => t !== null).sort((a, b) => a - b)[0] ?? null;
+    if (found !== null) {
+      closes = until(found, VOTE_HOURS);
+      if (first !== null && first > closes) closes = until(first, VOTE_HOURS);
+      if (first === null && now >= closes) return { state: 'open', closesAt: null };
+    }
+  }
+  if (!view.everyoneVoted && (closes === null || now < closes)) {
+    return { state: 'open', closesAt: closes === null ? null : new Date(closes).toISOString() };
+  }
+  if (view.leader) return { state: 'decided', winner: view.leader, how: 'votes' };
+
+  // Nobody voted in the runoff: everything in it is still level.
+  const level = view.tied.length ? view.tied : titles;
+  const roomForRunoff = starts === null || now + RUNOFF_HOURS * HOUR <= starts;
+  if (!inRunoff && roomForRunoff) return { state: 'runoff', titles: level };
+  const price = (t: string) => {
+    const n = Number(ideas.options.find(o => o.title === t)?.total_per_person);
+    // No price is not a price of nothing.
+    return Number.isFinite(n) && n > 0 ? n : Infinity;
+  };
+  const winner = level.reduce((a, b) => (price(b) < price(a) ? b : a));
+  return { state: 'decided', winner, how: 'price' };
 }
 
 // ─── One undecided group trip at a time ─────────────────────────────────

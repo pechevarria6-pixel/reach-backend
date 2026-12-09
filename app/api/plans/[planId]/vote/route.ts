@@ -2,18 +2,21 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requirePlanMember, isFail } from '@/lib/auth';
 import { planReadiness, waitingSentence } from '@/lib/plan-readiness';
 import { track } from '@/lib/track';
-import { readIdeas, tallyVotes, mayPick, voteTitles, type SavedIdeas } from '@/lib/trip-vote';
+import { readIdeas, tallyVotes, mayPick, isOrganiser, voteOutcome, voteTitles, type SavedIdeas } from '@/lib/trip-vote';
 import { readVetoes, membersOf, organiserOf, firstName, notMigrated, MIGRATION } from '@/lib/trip-ideas-store';
 import { isUndecided } from '@/lib/group-answers';
 import { tellOrganiserIfEveryoneVoted } from '@/lib/vote-complete';
 import { pushSender } from '@/lib/push';
+import { settleVote } from '@/lib/vote-settle';
+import { dressPlan } from '@/lib/vote-dress';
+import { claimOnceOutcome } from '@/lib/everyone-in';
 import { ideasWithClimateNow } from '@/lib/climate-store';
 import { ideasWithForecast } from '@/lib/forecast-ideas';
 
 // ─── /api/plans/[id]/vote — the group's vote on where to go ──────────────
 // A group trip's three ideas are saved on the plan (plans.trip_options) and
 // every member votes here. One vote per member per plan, changeable until
-// the organiser picks. Vetoes — "I won't do this one" — are recorded here
+// the vote closes (lib/vote-settle.ts). Vetoes — "I won't do this one" — are recorded here
 // too, and the group is only ever told how many, never whose.
 //
 // requirePlanMember, not requireUser. This used to accept any signed-in
@@ -34,7 +37,8 @@ export async function POST(req: NextRequest, { params }: { params: { planId: str
   const ctx = await requirePlanMember(params.planId);
   if (isFail(ctx)) return ctx.error;
 
-  const body = await req.json().catch(() => ({})) as { option?: unknown; veto?: unknown; on?: unknown };
+  const body = await req.json().catch(() => ({})) as { option?: unknown; veto?: unknown; on?: unknown; writeDays?: unknown };
+  if (body.writeDays === true) return claimDays(ctx);
   const vetoing = typeof body.veto === 'string' && body.veto.length > 0;
   const option = vetoing ? String(body.veto) : (typeof body.option === 'string' ? body.option : '');
   if (!option) return NextResponse.json({ error: 'option is required' }, { status: 400 });
@@ -55,7 +59,7 @@ export async function POST(req: NextRequest, { params }: { params: { planId: str
 
   // One of the ideas the group was shown: the saved ideas' titles when
   // there are saved ideas, never vote_options over the top of them.
-  if (!voteTitles(plan).includes(option)) return NextResponse.json({ error: 'Invalid vote option' }, { status: 400 });
+  if (!voteTitles(plan).includes(option)) return NextResponse.json({ error: "That isn't one of the choices any more. Have a look at the current ones." }, { status: 400 });
 
   // Nobody votes until everybody has had their say. A vote cast before the
   // quiet half of a group answers decides the trip on their behalf, and the
@@ -98,7 +102,7 @@ export async function POST(req: NextRequest, { params }: { params: { planId: str
     .eq('plan_id', params.planId).eq('user_id', user.id).select('id, option');
   let { data: changed, error: changeErr } = await change();
   if (!changeErr && !changed?.length) {
-    const { error: cast } = await supabase.from('votes').insert({ plan_id: params.planId, user_id: user.id, option });
+    const { error: cast } = await supabase.from('votes').insert({ plan_id: params.planId, user_id: user.id, option, voted_at: now });
     if (cast?.code === '23505') ({ data: changed, error: changeErr } = await change());
     else if (cast) changeErr = cast;
   }
@@ -120,10 +124,25 @@ export async function POST(req: NextRequest, { params }: { params: { planId: str
   // than the group.
   void track(supabase, 'vote_cast', { userId: user.id, planId: params.planId });
 
-  // The last vote in tells the organiser, once per set of ideas.
-  await tellOrganiserIfEveryoneVoted(supabase, { ...plan, id: params.planId }, user.id, pushSender());
+  // The last vote in closes it.
+  await tellOrganiserIfEveryoneVoted(supabase, { ...plan, id: params.planId }, user.id, pushSender(), dressPlan);
 
   return NextResponse.json({ vote: { option } }, { status: 201 });
+}
+
+// The vote closes on the server, and the winner's days are written by a
+// phone, as they always have been. Several may be looking when it closes;
+// the first to ask writes them. Asked only where the vote itself decided.
+async function claimDays(ctx: { db: import('@supabase/supabase-js').SupabaseClient; user: { id: string }; plan: unknown }) {
+  const plan = ctx.plan as PlanRow;
+  const ideas = readIdeas(plan.trip_options);
+  if (!ideas?.result || plan.destination_style === 'undecided' || plan.status !== 'planning') return NextResponse.json({ yours: false });
+  const planId = String(plan.id);
+  const { data: lines, error } = await ctx.db.from('itinerary_items').select('id').eq('plan_id', planId).limit(1);
+  if (error || lines?.length) return NextResponse.json({ yours: false });
+  const won = await claimOnceOutcome(ctx.db, planId, ctx.user.id, 'vote_days_written', `${planId}:${ideas.set}`);
+  const idea = ideas.options.find(o => o.title === ideas.result?.title) ?? null;
+  return NextResponse.json({ yours: won === 'first' && !!idea, idea });
 }
 
 async function veto(db: import('@supabase/supabase-js').SupabaseClient, planId: string, userId: string, option: string, on: boolean) {
@@ -168,14 +187,22 @@ export async function GET(_: NextRequest, { params }: { params: { planId: string
   if (isFail(ctx)) return ctx.error;
 
   const supabase = ctx.db;
-  const plan = ctx.plan as PlanRow;
+  let plan = ctx.plan as PlanRow;
+  // Time may be up with nobody having voted since. Whoever looks closes it.
+  if (plan.status === 'voting' && isUndecided(plan)) {
+    const settled = await settleVote(supabase, params.planId, { actorId: ctx.user.id, send: pushSender(), dress: dressPlan });
+    if (settled === 'decided' || settled === 'runoff') {
+      const { data: fresh } = await supabase.from('plans').select('*').eq('id', params.planId).maybeSingle();
+      if (fresh) plan = fresh as PlanRow;
+    }
+  }
   // `select('*')` has no trip_options key until the migration has run.
   const ideasAvailable = Object.prototype.hasOwnProperty.call(plan, 'trip_options');
   const ideas: SavedIdeas | null = readIdeas(plan.trip_options);
 
   const [members, { data: votes, error: vErr }, vetoRead] = await Promise.all([
     membersOf(supabase, String(plan.group_id)),
-    supabase.from('votes').select('user_id, option').eq('plan_id', params.planId),
+    supabase.from('votes').select('user_id, option, voted_at').eq('plan_id', params.planId),
     readVetoes(supabase, params.planId),
   ]);
   if (!members || vErr) {
@@ -188,6 +215,9 @@ export async function GET(_: NextRequest, { params }: { params: { planId: string
     titles, votes: (votes ?? []) as Array<{ user_id: string; option: string }>,
     vetoes: vetoRead.rows, memberIds: members.map(m => m.userId), me: ctx.user.id,
   });
+  const outcome = ideas && plan.status === 'voting' ? voteOutcome({
+    ideas, votes: votes ?? [], memberIds: members.map(m => m.userId), startDate: plan.start_date ?? null, now: new Date(),
+  }) : null;
   const organiser = organiserOf(members, plan.created_by ?? null);
   const nameOf = new Map(members.map(m => [m.userId, firstName(m.name)]));
 
@@ -208,6 +238,9 @@ export async function GET(_: NextRequest, { params }: { params: { planId: string
     total: view.voted,
 
     ideas: ideas ? { set: ideas.set, mode: ideas.mode, foundAt: ideas.foundAt, options } : null,
+    closesAt: outcome?.state === 'open' ? outcome.closesAt : null,
+    runoff: ideas?.runoff?.titles ?? null,
+    result: ideas?.result ?? null,
     ideasAvailable,
     vetoesAvailable: vetoRead.available,
     status: plan.status ?? null,
@@ -235,6 +268,7 @@ export async function GET(_: NextRequest, { params }: { params: { planId: string
     leader: view.leader,
     tied: view.tied,
     organiser: organiser ? { name: firstName(organiser.name), isYou: organiser.userId === ctx.user.id } : null,
-    mayPick: mayPick({ role: ctx.role, createdBy: plan.created_by ?? null, userId: ctx.user.id, memberCount: members.length }),
+    mayPick: mayPick({ memberCount: members.length }),
+    mayRegenerate: isOrganiser({ role: ctx.role, createdBy: plan.created_by ?? null, userId: ctx.user.id }),
   });
 }

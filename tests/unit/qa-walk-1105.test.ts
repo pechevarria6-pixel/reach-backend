@@ -224,7 +224,8 @@ test('14: the organiser settles a tie; everyone else is told who will', () => {
   const plan = fn('PlanDetailScreen');
   assert.match(plan, /updatePlanOnServer\(planId,\{vote_options:\[opt\],status:"approved"\}\)/);
   assert.match(plan, /tie&&organiserHere&&/);
-  assert.match(fn('TripIdeas'), /v\.everyoneVoted&&v\.tied\.length\s*\?tieWords\(/);
+  // A tie on where to go is a runoff, not the organiser's (lib/trip-vote.ts voteOutcome).
+  assert.doesNotMatch(fn('TripIdeas'), /tieWords\(/);
 });
 
 // ── 15. Rebuild the days is the organiser's ─────────────────────────────

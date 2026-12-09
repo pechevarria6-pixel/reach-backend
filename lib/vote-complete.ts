@@ -14,6 +14,7 @@ import { claimOnce } from './everyone-in.ts';
 import { notifyUsers, type Note, type Sender } from './notify-user.ts';
 import { planReadiness } from './plan-readiness.ts';
 import { isUndecided } from './group-answers.ts';
+import { settleVote, type Dress } from './vote-settle.ts';
 
 export interface VotePlan {
   id: string;
@@ -65,8 +66,13 @@ export function everyoneVotedNotice(p: {
 
 /** Reads the vote, and tells the organiser if it is complete and nobody has yet. */
 export async function tellOrganiserIfEveryoneVoted(
-  db: SupabaseClient, plan: VotePlan, actorId: string, send: Sender | null,
+  db: SupabaseClient, plan: VotePlan, actorId: string, send: Sender | null, dress?: Dress,
 ): Promise<boolean> {
+  // A vote on where decides itself, and the result is what people are told.
+  // Only a vote on a set place is still the organiser's to close.
+  if (plan.destination_style === 'undecided' && readIdeas(plan.trip_options)) {
+    return (await settleVote(db, plan.id, { actorId, send, dress })) === 'decided';
+  }
   const [members, { data: votes, error }, vetoRead] = await Promise.all([
     membersOf(db, String(plan.group_id)),
     db.from('votes').select('user_id, option').eq('plan_id', plan.id),
@@ -217,7 +223,7 @@ export async function tellVoteOpenIfAnswersComplete(
  * gate, and the count itself is right whatever happens here.
  */
 export async function tellWhereLeavingCompletesTheVote(
-  db: SupabaseClient, groupId: string, actorId: string, send: Sender | null,
+  db: SupabaseClient, groupId: string, actorId: string, send: Sender | null, dress?: Dress,
 ): Promise<void> {
   const { data, error } = await db.from('plans').select('*').eq('group_id', groupId).eq('status', 'voting');
   if (error) {
@@ -225,7 +231,7 @@ export async function tellWhereLeavingCompletesTheVote(
     return;
   }
   for (const plan of (data ?? []) as VotePlan[]) {
-    await tellOrganiserIfEveryoneVoted(db, plan, actorId, send).catch(e => {
+    await tellOrganiserIfEveryoneVoted(db, plan, actorId, send, dress).catch(e => {
       console.error('[vote] could not tell the organiser the vote is complete', { planId: plan.id, error: e instanceof Error ? e.message : String(e) });
       return false;
     });

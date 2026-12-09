@@ -503,9 +503,9 @@ export function getNextAction(input: NextActionInput): NextAction | null {
           return say({ state: 'vote_open', title: 'Everyone has voted', body: 'The pick is yours.',
             cta: { label: 'Pick →', ...nav('planDetail', 'vote') }, chip: 'Voting' });
         }
-        const w = waitOn([organiserName ?? 'the organiser'], `Waiting on ${organiserName ?? 'the organiser'} to pick`,
-          'Everyone has voted.', { label: 'See the votes →', ...nav('planDetail', 'vote') });
-        if (w) return w;
+        // The vote decides, on the server. Opening it shows the result.
+        return say({ state: 'vote_open', title: 'Everyone has voted', body: 'The one with the most votes wins.',
+          cta: { label: 'See the result →', ...nav('planDetail', 'vote') }, chip: 'Voting' });
       }
     }
 

@@ -13,7 +13,7 @@ import { track } from '@/lib/track';
 import { cachedDestinationPhoto } from '@/lib/discovery/destination-photo';
 import { within } from '@/lib/deadline';
 import { UNDECIDED, isUndecided } from '@/lib/group-answers';
-import { mayPick, readIdeas, patchDecides, patchCallsOff, calledOffCopy, pickedTitle, planTally, voteTitles } from '@/lib/trip-vote';
+import { mayPick, mayRun, patchPicks, readIdeas, patchDecides, patchCallsOff, calledOffCopy, pickedTitle, planTally, voteTitles } from '@/lib/trip-vote';
 import { membersOf, organiserOf, firstName, notMigrated, MIGRATION } from '@/lib/trip-ideas-store';
 import { notifyUsers } from '@/lib/notify-user';
 import { pushSender } from '@/lib/push';
@@ -184,7 +184,13 @@ export async function PATCH(req: NextRequest, { params }: { params: { planId: st
       console.error('[plans PATCH] refused: could not read the group', { planId: params.planId, callingOff });
       return NextResponse.json({ error: "We couldn't check who is in this group — try again in a moment." }, { status: 503 });
     }
-    if (!mayPick({ role: membership.role, createdBy: plan.created_by, userId: user.id, memberCount: members.length })) {
+    // Where a group goes is the vote's, and nobody's to pick: not even the
+    // organiser's (lib/vote-settle.ts).
+    const picks = patchPicks({ undecided: plan.destination_style === UNDECIDED, fields: updates, onlyIfUndecided: onlyIfUndecided === true, pickOption });
+    if (picks && !mayPick({ memberCount: members.length })) {
+      return NextResponse.json({ error: 'The group decides this one. The idea with the most votes wins.', voteDecides: true }, { status: 403 });
+    }
+    if (!mayRun({ role: membership.role, createdBy: plan.created_by, userId: user.id, memberCount: members.length })) {
       const organiser = organiserOf(members, plan.created_by ?? null);
       const who = organiser ? firstName(organiser.name) : 'whoever set this trip up';
       return NextResponse.json({

@@ -7013,18 +7013,14 @@ function TripIdeaCard({trip,highlight=false,nightOut=false,startDate,endDate,gro
 // The trip row is updated in place, and only while it is still undecided —
 // checked in the same write, so two picks at once cannot both land. The
 // server takes the place and the budget from the idea as it was saved and
-// refuses anybody but the organiser; this sends its own copy only for a
+// refuses it in a group, where the vote decides (lib/vote-settle.ts); this sends its own copy only for a
 // database that has not had sql/trip-options-2026-09-23.sql yet.
 //
-// Returns true when the pick landed. The days are then written from the
-// idea's own, or built if it has none, and saved onto the trip.
+// Returns true when the pick landed.
 async function pickTripIdea(trip,{planId,groupId,plan,departure,updateGroup,refreshGroup,saveItineraryToServer,toast}){
   // Only ever set from an id the server gave back, but a pick against a
   // local one would be a 404 somebody reads as "picked".
   if(!planId||isTempId(planId)){toast("This trip is still saving — try again in a moment");return false;}
-  const nightOut=plan?.type==="restaurant";
-  const startDate=plan?.startDate||null;
-  const endDate=nightOut?startDate:(plan?.endDate||null);
   let res,body;
   try{
     res=await fetch(`/api/plans/${planId}`,{
@@ -7068,8 +7064,18 @@ async function pickTripIdea(trip,{planId,groupId,plan,departure,updateGroup,refr
     imageCredit:saved.image_credit||p.imageCredit||null,
     aiData:trip,
   })}));
+  toast((trip.itinerary||[]).length?`${saved.title||trip.destination} it is!`:`${saved.title||trip.destination} it is! Writing the days… ✨`);
+  await writePickedDays(trip,{planId,groupId,plan,departure,updateGroup,saveItineraryToServer,toast});
+  return true;
+}
+
+// The days of the idea a trip went with: the idea's own, or built now if it
+// has none, and saved onto the trip.
+async function writePickedDays(trip,{planId,groupId,plan,departure,updateGroup,saveItineraryToServer,toast}){
+  const nightOut=plan?.type==="restaurant";
+  const startDate=plan?.startDate||null;
+  const endDate=nightOut?startDate:(plan?.endDate||null);
   const hasDays=(trip.itinerary||[]).length>0;
-  toast(hasDays?`${saved.title||trip.destination} it is!`:`${saved.title||trip.destination} it is! Writing the days… ✨`);
   try{
     let rows=[];
     if(hasDays){
@@ -7108,7 +7114,6 @@ async function pickTripIdea(trip,{planId,groupId,plan,departure,updateGroup,refr
     console.error("[pick] itinerary for the pick failed",e);
     toast("Couldn't build the day-by-day plan — try again, or add days yourself");
   }
-  return true;
 }
 
 // How long after the ideas are found their days count as still being written.
@@ -7117,9 +7122,9 @@ const DAYS_UNDER_WAY_MS=10*60*1000;
 
 // ─── A group trip's ideas, voted on together ─────────────────────────────
 // Every member sees the same saved ideas (plans.trip_options), votes on their
-// own phone, and can change the vote until the pick. Vetoes are counted, and
-// nobody is told whose. Only the organiser picks — the server decides who
-// that is and says so in `mayPick` — and ties are theirs to call.
+// own phone, and can change the vote until it closes. Vetoes are counted, and
+// nobody is told whose. Most votes wins, and the server closes it
+// (lib/vote-settle.ts). `mayPick` is only for somebody left on their own.
 //
 // Group trips only: somebody on their own picks straight from the cards.
 function TripIdeas({planId,groupId,group,plan,toast,um,updateGroup,refreshGroup,saveItineraryToServer,departure,rev=0,enriching=0,enrichFailed=false,onRegenerate,onPicked}){
@@ -7181,15 +7186,15 @@ function TripIdeas({planId,groupId,group,plan,toast,um,updateGroup,refreshGroup,
           {v.picked?`${v.picked} it is`:"The pick is made"}
         </div>
         <div style={{fontSize:13.5,color:C.t2,lineHeight:1.6,marginBottom:14}}>
-          Picked for the group, so the vote is closed.
+          {v.result?.how==="price"?"The vote was a tie, so the cheaper one wins.":v.result?"It won the vote.":"The vote is closed."}
         </div>
         {onPicked&&<button className="bp" onClick={onPicked}>Open the trip</button>}
       </div>
     );
   }
-  const options=v.ideas.options||[];
+  // In a runoff, only the tied ones are still in it.
+  const options=(v.ideas.options||[]).filter(o=>!v.runoff||v.runoff.includes(o.title));
   const organiser=v.organiser;
-  const orgName=organiser?.isYou?"you":(organiser?.name||"the organiser");
   const counts=v.counts||{};
   // A vote is keyed by an idea's title; an evening is shown by its venues'
   // name once its days are written. One name per idea, everywhere here.
@@ -7260,14 +7265,16 @@ function TripIdeas({planId,groupId,group,plan,toast,um,updateGroup,refreshGroup,
       :v.tied.length?`Everyone has voted, and it's a tie between ${namesList(v.tied.map(show))}.`:"Everyone has voted.")
     // Who is still to vote is the faces below, not a second list of names.
     :`${v.voted} of ${v.members} have voted.`;
+  // When it closes, on the reader's own clock.
+  const closes=v.closesAt?new Date(v.closesAt).toLocaleString(undefined,{weekday:"short",hour:"numeric",minute:"2-digit"}):null;
+  const when=closes?`It closes once the last vote is in, or ${closes}.`:"It closes once the last vote is in.";
   const next=v.mayPick
     ?(v.tied.length?"It's your call — pick the one the group goes with.":v.leader?`Pick ${show(v.leader)} to go with the vote, or any of them — it's your call.`:"Pick one when you're ready — the votes are here to help.")
-    // A tie is the organiser's to settle; everybody else is told who.
-    :v.everyoneVoted&&v.tied.length
-      ?tieWords({tied:v.tied.map(show),organiserIsMe:false,organiserName:organiser?.name})
+    :v.runoff
+      ?`It was a tie, so there's one more vote. ${when} If it's still a tie, the cheaper one wins.`
     :v.myVote
-      ?`Waiting for ${orgName} to pick — the votes so far: ${standings}. You can change your vote until then.`
-      :`Vote for the one you want. ${organiser?.name||"The organiser"} makes the pick.`;
+      ?`The votes so far: ${standings}. ${when} You can change your vote until then.`
+      :`Vote for the one you want. Most votes wins. ${when}`;
 
   return(
     <div>
@@ -7346,7 +7353,7 @@ function TripIdeas({planId,groupId,group,plan,toast,um,updateGroup,refreshGroup,
       })}
       {ideasShowClimate(options)&&<ClimateCitation style={{padding:"0 20px 14px"}}/>}
 
-      {v.mayPick&&!closed&&onRegenerate&&(
+      {v.mayRegenerate&&!closed&&onRegenerate&&(
         <div style={{padding:"0 20px 40px"}}>
           {confirmNew?(
             <div style={{padding:14,background:C.amberDim,border:`1px solid ${C.amber}`,borderRadius:14}}>
@@ -7601,10 +7608,10 @@ function GroupTripScreen({onBack,groupId,groups,updateGroup,toast,push,userLocat
   const wayOut=(w,here=false)=>{
     if(isOrganiser({role:group?.role,createdBy:w?.createdBy,userId:me}))
       return here
-        ?"You make the pick once the ideas are in — or call it off below and start another."
-        :"You can open it and pick once the ideas are in — or call it off there and start another.";
+        ?"The group votes once the ideas are in — or call it off below and start another."
+        :"The group votes on it once the ideas are in — or open it to call it off and start another.";
     const who=String(um?.[w?.createdBy]?.name||"").trim().split(/\s+/)[0]||"whoever set it up";
-    return `Once it's picked, or ${who} calls it off, you can start another.`;
+    return `Once it's decided, or ${who} calls it off, you can start another.`;
   };
   const waitingNote=w=>`${group.name} already has a ${w?.type==="restaurant"?"night out":"trip"} being decided. ${wayOut(w)}`;
   const openWaiting=w=>{
@@ -7909,7 +7916,7 @@ function GroupTripScreen({onBack,groupId,groups,updateGroup,toast,push,userLocat
 
   // Picking one of a group trip's ideas — only reached here when the ideas
   // could not be saved for the group (before sql/trip-options-2026-09-23.sql)
-  // and only offered to the organiser, whom the server alone allows.
+  // and only offered to somebody on their own: in a group the vote decides.
   const pickForGroupTrip=async(trip)=>{
     const id=waitPlanId;
     setBuildingItinerary(trip.id);
@@ -8212,7 +8219,7 @@ function GroupTripScreen({onBack,groupId,groups,updateGroup,toast,push,userLocat
           );
         }
         // The ideas are found and saved on the trip: everybody votes on the
-        // same ones, here or on the trip's Vote tab, and the organiser picks.
+        // same ones, here or on the trip's Vote tab, and most votes wins.
         if(wp.status==="voting"){
           return(
             <div style={{flex:1,overflowY:"auto",paddingBottom:30}}>
@@ -8418,9 +8425,8 @@ function GroupTripScreen({onBack,groupId,groups,updateGroup,toast,push,userLocat
           <div style={{padding:"0 20px 12px"}}>
             <div style={{fontSize:14,color:C.t2,lineHeight:1.6}}>
               {waitPlanId
-                ?(iOrganise
-                  ?"These ideas aren't saved for the group yet, so only you can see them. Pick one and everyone sees where it's going."
-                  :`These ideas aren't saved for the group yet, so only you can see them — and only whoever set up this ${nightOut?"night out":"trip"} can pick one. They can't see these: they'll need to press Find themselves, and will get their own three.`)
+                ?(isSolo?"Pick the one you want."
+                  :"These ideas didn't save for the group, so only you can see them. Go back and press Find again, so everyone can vote.")
                 :`${trips.length===3?"Three":trips.length} ${nightOut?"nights out":"trips"} built around what you said. Pick the one you want.`}
             </div>
             {/* The days are being written while people read. Say so, rather
@@ -8442,7 +8448,7 @@ function GroupTripScreen({onBack,groupId,groups,updateGroup,toast,push,userLocat
           {trips.map(trip=>(
             <TripIdeaCard key={trip.id} trip={trip} nightOut={nightOut} startDate={startDate} endDate={endDate}
               groupSize={(group.memberIds||[]).length} enriching={enriching}>
-              {(!waitPlanId||iOrganise)&&(
+              {(!waitPlanId||isSolo)&&(
                 <div style={{padding:"14px 18px"}}>
                   <button className="bp" onClick={()=>selectTrip(trip)} disabled={!!buildingItinerary}>
                     {buildingItinerary===trip.id?"Building… ✨":"✓ Pick this"}
@@ -11873,7 +11879,7 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
   const [atab,setAtab]=useState(initialTab==="itinerary"?"bookings"
     :(initialTab||(plan?.hasIdeas&&plan?.status==="voting"&&plan?.destStyle==="undecided"?"vote":"overview")));
   // The Vote tab goes once the pick is made — somebody arriving from
-  // "<place> it is", or watching when the organiser picks, lands on the
+  // "<place> it is", or watching when the vote closes, lands on the
   // overview rather than on a tab that is not there. Above the guard below,
   // because it is a hook.
   const ideasDecided=!!plan?.hasIdeas&&plan?.destStyle!=="undecided";
@@ -11893,6 +11899,26 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
   // Plan the morning they leave too (lib/leave-day.ts), fitted to the flight
   // home. On unless they switch it off.
   const [homeDay,setHomeDay]=useState(true);
+  // The vote closed on the server, so nobody pressed anything and the trip
+  // has a place but no days. The first phone to open it writes them; the
+  // server says which that is, and says no to a trip no vote decided.
+  const daysAsked=useRef(false);
+  const noDaysYet=ideasDecided&&plan?.status==="planning"&&(plan?.itinerary||[]).length===0;
+  useEffect(()=>{
+    if(!noDaysYet||daysAsked.current||isTempId(planId))return;
+    daysAsked.current=true;
+    (async()=>{
+      try{
+        const r=await fetch(`/api/plans/${planId}/vote`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({writeDays:true})});
+        const d=r.ok?await r.json().catch(()=>null):null;
+        if(!d?.yours||!d.idea)return;
+        setBuilding(true);
+        await writePickedDays(d.idea,{planId,groupId,plan,departure,updateGroup,saveItineraryToServer,toast});
+        forgetNext(planId);
+      }catch(e){console.error("[planDetail] could not write the days of the winning idea",e);}
+      finally{setBuilding(false);}
+    })();
+  },[noDaysYet,planId]);
   const [emailing,setEmailing]=useState(false);
   // The line whose Change sheet is open, and every open suggestion on the
   // plan ("Sam suggests … · 👍 2"), each under the line it is about.
@@ -12037,6 +12063,10 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
     setSavingDates(false);
   };
 
+  const [otherDates,setOtherDates]=useState(false);
+  const saidPlanDates=!!plan?.startDate&&(dates?.mine||[]).some(x=>x.start<=plan.startDate&&x.end>=(plan.endDate||plan.startDate));
+  // Added to whatever they said before, like any other dates they give.
+  const planDatesWork=()=>submitRanges([...(dates?.mine||[]),{start:plan.startDate,end:plan.endDate||plan.startDate}].slice(-20),"Got it — those dates work for you");
   const myDatesWrong=dateRangeProblem(myFrom,myTo,{today:today(),overnight:false});
   const saveMyDates=async()=>{
     if(savingDates||!myFrom||!myTo||myDatesWrong)return;
@@ -12055,7 +12085,7 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
       });
       const d=await r.json().catch(()=>({}));
       if(!r.ok)throw new Error(d.error||"Those dates didn't save — try again");
-      setMyFrom("");setMyTo("");
+      setMyFrom("");setMyTo("");setOtherDates(false);
       await loadDates();
       toast("Got it — we'll find the dates that suit most of you");
     }catch(e){
@@ -13037,6 +13067,21 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
                       )}
                     </div>
                   )}
+                  {/* The dates were already chosen when the trip was started.
+                      Asking for them again in two empty boxes was the second
+                      of two date pickers; now it is a yes, or other dates. */}
+                  {plan.startDate&&!otherDates&&(
+                    <>
+                      <div style={{fontSize:14,color:C.t1,fontWeight:600}}>{formatDates(plan.startDate,plan.endDate||null)}</div>
+                      <div style={{display:"flex",gap:8,marginTop:10}}>
+                        {saidPlanDates
+                          ?<div style={{flex:1,alignSelf:"center",fontSize:13,color:C.green,fontWeight:600}}>✓ Works for you</div>
+                          :<button className="bp" style={{flex:1}} disabled={savingDates} onClick={planDatesWork}>{savingDates?"Saving…":"Works for me"}</button>}
+                        <button className="bs" style={{flex:1}} disabled={savingDates} onClick={()=>setOtherDates(true)}>Suggest other dates</button>
+                      </div>
+                    </>
+                  )}
+                  {(!plan.startDate||otherDates)&&<>
                   <div style={{display:"flex",gap:8}}>
                     <input aria-label="Dates that work for you, from" type="date" min={today()} {...fieldProps("bad-mydates",myDatesWrong?.field==="start")} className="inp" value={myFrom} onChange={e=>setMyFrom(e.target.value)} style={{flex:1,minWidth:0,color:C.t1}}/>
                     <input aria-label="Dates that work for you, to" type="date" {...fieldProps("bad-mydates",myDatesWrong?.field==="end")} className="inp" value={myTo} min={myFrom||today()} onChange={e=>setMyTo(e.target.value)} style={{flex:1,minWidth:0,color:C.t1}}/>
@@ -13052,6 +13097,7 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
                       I'm flexible
                     </button>
                   </div>
+                  </>}
                   <div style={{fontSize:11.5,color:C.t3,marginTop:8,lineHeight:1.5}}>
                     {dates.mine?.length?`You said ${dates.mine.map(x=>formatDates(x.start,x.end)).join(", ")}. `:""}
                     {datesTally(dates.respondents,dates.members)}
@@ -13590,7 +13636,7 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
           </div>
         )}
         {/* A group trip's saved ideas: every member sees the same ones,
-            votes here, and the organiser picks (TripIdeas). */}
+            votes here, and most votes wins (TripIdeas). */}
         {atab==="vote"&&plan.hasIdeas&&(
           <div style={{padding:"16px 0"}}>
             <TripIdeas planId={planId} groupId={groupId} group={group} plan={plan} toast={toast} um={um}

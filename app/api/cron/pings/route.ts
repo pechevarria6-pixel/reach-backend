@@ -21,6 +21,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase';
 import { pushSender } from '@/lib/push';
 import { runPings, aeroLookup } from '@/lib/pings';
+import { settleDueVotes } from '@/lib/vote-settle';
+import { dressPlan } from '@/lib/vote-dress';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -40,6 +42,8 @@ async function run(req: NextRequest) {
   }
   const dry = req.nextUrl.searchParams.get('dry') === '1';
   try {
+    // Votes whose time is up, first: a ping run that stops must not hold them.
+    const votes = dry ? null : await settleDueVotes(createServerClient(), { send: pushSender(), dress: dressPlan });
     const report = await runPings(createServerClient(), {
       send: pushSender(),
       aero: aeroLookup(process.env.AEROAPI_KEY),
@@ -51,7 +55,7 @@ async function run(req: NextRequest) {
       console.error('[cron/pings] stopped before sending', { stopped: report.stopped });
       return NextResponse.json({ error: `Pings stopped: ${report.stopped}`, report }, { status: 503 });
     }
-    return NextResponse.json({ dry, report });
+    return NextResponse.json({ dry, report, votes });
   } catch (e) {
     console.error('[cron/pings] run failed', { error: (e as Error).message });
     return NextResponse.json({ error: 'Pings run failed' }, { status: 500 });
