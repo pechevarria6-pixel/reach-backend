@@ -16517,7 +16517,7 @@ function ProfileScreen({toast,user,onSignOut,theme,chooseTheme,push,onIdentityCh
       <div className="sc">
         <ScreenHeader onBack={()=>setSection(null)} label="Profile" title="Privacy"/>
         <div style={{padding:"0 20px 6px"}}><span className="sl">What Reach may do with your data</span></div>
-        {toggles.map(t=>(
+        {toggles.filter(t=>c[t.k]!==null).map(t=>(
           <div key={t.k} className="ri" style={{cursor:"pointer"}} {...pressable} onClick={()=>setConsent(t.k,t.col,!c[t.k])}>
             <div className="ri-inf"><div className="ri-t">{t.l}</div><div className="ri-s">{t.d}</div></div>
             <div style={{width:44,height:26,borderRadius:20,flexShrink:0,position:"relative",transition:"background .15s",

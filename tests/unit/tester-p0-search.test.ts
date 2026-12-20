@@ -68,3 +68,10 @@ test('search gives a name and a photo, skips anybody who said no, and is counted
   assert.match(src, /allowance\(/);
   for (const f of ['groups', 'groups/[id]/members']) assert.match(readFileSync(`app/api/${f}/route.ts`, 'utf8'), /askToJoin\(/);
 });
+
+test('the find-by-name switch is hidden until its column exists', () => {
+  const profile = readFileSync('app/api/profile/route.ts', 'utf8');
+  assert.match(profile, /findable: 'findable_by_name' in row \? \(row\.findable_by_name \?\? true\) : null/);
+  const app = readFileSync('components/reach-app.jsx', 'utf8');
+  assert.match(app, /toggles\.filter\(t=>c\[t\.k\]!==null\)\.map/);
+});

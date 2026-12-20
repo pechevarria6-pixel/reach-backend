@@ -176,7 +176,9 @@ export async function GET() {
       analytics: row.consent_analytics ?? true,
       marketing: row.consent_marketing ?? false,
       thirdParty: row.consent_third_party ?? false,
-      findable: row.findable_by_name ?? true,
+      // null until sql/findable-by-name-2026-12-08.sql has run: nobody can be
+      // found by name yet, so there is no switch to show.
+      findable: 'findable_by_name' in row ? (row.findable_by_name ?? true) : null,
     },
     deletion: row.deletion_requested_at
       ? { requestedAt: row.deletion_requested_at, scheduledFor: row.deletion_scheduled_at }
