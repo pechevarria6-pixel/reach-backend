@@ -1,7 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireUser, isFail } from '@/lib/auth';
+import { z } from 'zod';
+import { refusal } from '@/lib/field-errors';
 import { holdsSomething } from '@/lib/booking/claim';
 import { withoutOthersEmails } from '@/lib/member-privacy';
+
+const UpdateGroupSchema = z.object({
+  // A null name means "leave it", never "clear it".
+  name: z.string().trim().min(1).max(100).nullish().transform(v => v ?? undefined),
+  emoji: z.string().max(80).nullish(),
+});
 
 // GET /api/groups/[id] — get a single group with members and plans
 export async function GET(_: NextRequest, { params }: { params: { id: string } }) {
@@ -58,11 +66,16 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     .from('group_members').select('role').eq('group_id', params.id).eq('user_id', user.id).single();
   if (!membership || membership.role !== 'admin') return NextResponse.json({ error: 'Forbidden — admin only' }, { status: 403 });
 
-  const body = await req.json();
-  const allowed = ['name', 'emoji'];
-  const updates = Object.fromEntries(Object.entries(body).filter(([k]) => allowed.includes(k)));
+  // The body went to the database unread and its answer was never looked at:
+  // a blank name was saved, and a refused one was reported as saved.
+  const parsed = UpdateGroupSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json(refusal(parsed.error), { status: 400 });
 
-  const { data } = await supabase.from('groups').update(updates).eq('id', params.id).select().single();
+  const { data, error } = await supabase.from('groups').update(parsed.data).eq('id', params.id).select().single();
+  if (error) {
+    console.error('[groups PATCH] could not save the group', { groupId: params.id, code: error.code });
+    return NextResponse.json({ error: "That change didn't save. Try again in a moment." }, { status: 500 });
+  }
   return NextResponse.json({ group: data });
 }
 

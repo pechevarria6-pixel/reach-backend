@@ -7,6 +7,7 @@ import { requirePlanMember, groupMemberIds, isFail } from '@/lib/auth';
 import { shareFor } from '@/lib/money';
 import { stripe } from '@/lib/stripe';
 import { z } from 'zod';
+import { refusal } from '@/lib/field-errors';
 import { paymentsPaused, pausedAnswer } from '@/lib/rail/kill-switch';
 
 const Schema = z.object({
@@ -23,7 +24,7 @@ export async function POST(req: NextRequest) {
   const parsed = Schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json(
-      { error: 'Invalid request', details: parsed.error.flatten() },
+      { ...refusal(parsed.error), details: parsed.error.flatten() },
       { status: 400 }
     );
   }

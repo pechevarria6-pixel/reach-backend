@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireUser, isFail } from '@/lib/auth';
 import { toDateOrNull, nightsBetween } from '@/lib/dates';
 import { z } from 'zod';
+import { refusal } from '@/lib/field-errors';
 import { track } from '@/lib/track';
 import { cachedDestinationPhoto } from '@/lib/discovery/destination-photo';
 import { placesFor } from '@/lib/discovery/real-places';
@@ -61,7 +62,7 @@ export async function POST(req: NextRequest) {
   const parsed = CreatePlanSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json(
-      { error: 'Invalid request', details: parsed.error.flatten() },
+      { ...refusal(parsed.error), details: parsed.error.flatten() },
       { status: 400 }
     );
   }

@@ -13,6 +13,7 @@ import { requireUser, isFail } from '@/lib/auth';
 import { encrypt, decrypt } from '@/lib/encryption';
 import { GENDERS, missingFor, validBirthDate, plausiblePhone } from '@/lib/essentials';
 import { z } from 'zod';
+import { refusal } from '@/lib/field-errors';
 import { paymentRefundCents } from '@/lib/refunds';
 import { cashtag, venmoHandle, zelleContact } from '@/lib/settle-links';
 
@@ -175,6 +176,7 @@ export async function GET() {
       analytics: row.consent_analytics ?? true,
       marketing: row.consent_marketing ?? false,
       thirdParty: row.consent_third_party ?? false,
+      findable: row.findable_by_name ?? true,
     },
     deletion: row.deletion_requested_at
       ? { requestedAt: row.deletion_requested_at, scheduledFor: row.deletion_scheduled_at }
@@ -246,7 +248,7 @@ export async function PATCH(req: NextRequest) {
   const parsed = Schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json(
-      { error: 'Check the values and try again', details: parsed.error.flatten() },
+      { ...refusal(parsed.error), details: parsed.error.flatten() },
       { status: 400 },
     );
   }

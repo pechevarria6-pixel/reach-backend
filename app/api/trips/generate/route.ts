@@ -36,7 +36,7 @@ import { locate } from '@/lib/discovery/geocode';
 import { normalise } from '@/lib/discovery/verify';
 import { randomUUID } from 'node:crypto';
 import { ideasFrom, findDecision, isOrganiser, daysDecision, ideasReadyCopy, type SavedIdeas, type TripIdea } from '@/lib/trip-vote';
-import { readSavedIdeas, saveIdeas, attachDays, clearVotes, membersOf, organiserOf, organisersOf, firstName } from '@/lib/trip-ideas-store';
+import { readSavedIdeas, saveIdeas, attachDays, clearVotes, membersOf } from '@/lib/trip-ideas-store';
 import { notifyUsers } from '@/lib/notify-user';
 import { pushSender } from '@/lib/push';
 import { placesFor, placeMenu, scenesFrom, cleanRef, placeOf, type RealPlace } from '@/lib/discovery/real-places';
@@ -2172,22 +2172,9 @@ async function tellTheGroup(
   if (!members) return;
   const others = members.map(m => m.userId).filter(id => id !== finderId);
   if (!others.length) return;
-  const organiser = organiserOf(members, createdBy);
   const url = `/home?vote=${encodeURIComponent(planId)}&group=${encodeURIComponent(groupId)}`;
-  const organisers = new Set(organisersOf(members, createdBy));
-  const toOrganisers = others.filter(id => organisers.has(id));
-  const toMembers = others.filter(id => !organisers.has(id));
-  const sends: Array<Promise<{ stored: boolean }>> = [];
-  for (const [ids, forOrganiser] of [[toOrganisers, true], [toMembers, false]] as const) {
-    if (!ids.length) continue;
-    const copy = ideasReadyCopy({
-      night, fresh, count, forOrganiser,
-      organiserName: organiser ? firstName(organiser.name) : null,
-    });
-    sends.push(notifyUsers(db, [...ids], { kind: 'ideas_ready', ...copy, url, planId }, pushSender()));
-  }
-  const results = await Promise.all(sends);
-  if (results.some(r => !r.stored)) console.error('[generate] the group was not told about the ideas in the app', { planId });
+  const told = await notifyUsers(db, others, { kind: 'ideas_ready', ...ideasReadyCopy({ night, fresh, count }), url, planId }, pushSender());
+  if (!told.stored) console.error('[generate] the group was not told about the ideas in the app', { planId });
 }
 
 /**

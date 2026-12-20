@@ -9,6 +9,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireUser, isFail } from '@/lib/auth';
 import { encrypt } from '@/lib/encryption';
 import { z } from 'zod';
+import { refusal } from '@/lib/field-errors';
 
 const AddSchema = z.object({
   programName: z.string().trim().min(2).max(80),
@@ -26,7 +27,7 @@ export async function POST(req: NextRequest) {
   const parsed = AddSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json(
-      { error: 'A programme name is required', details: parsed.error.flatten() },
+      { ...refusal(parsed.error), details: parsed.error.flatten() },
       { status: 400 },
     );
   }

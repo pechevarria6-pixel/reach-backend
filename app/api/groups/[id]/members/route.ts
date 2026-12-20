@@ -9,9 +9,12 @@ import { normalizeEmail, newInviteToken, INVITE_TTL_DAYS } from '@/lib/invites';
 import { sendGroupInvite } from '@/lib/email';
 import { beforeJoining, afterJoining } from '@/lib/joining';
 import { tellJoined } from '@/lib/joined-note';
+import { circleOf, askToJoin } from '@/lib/ask-to-join';
+import { normalPhone, phoneAddress, inviteText } from '@/lib/phone-invite';
 import { tellWhereLeavingCompletesTheVote } from '@/lib/vote-complete';
 import { announceWhereLeavingCompletesAnswers } from '@/lib/everyone-in';
 import { pushSender } from '@/lib/push';
+import { dressPlan } from '@/lib/vote-dress';
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const ctx = await requireGroupMember(params.id);
@@ -23,11 +26,11 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   const body = await req.json().catch(() => ({}));
   const email = normalizeEmail(body.email);
   const userId = typeof body.userId === 'string' ? body.userId : null;
-  if (!userId && !email) {
-    return NextResponse.json({ error: 'userId or email required' }, { status: 400 });
-  }
-
   const supabase = ctx.db;
+  if (body.phone !== undefined) return byPhone(req, supabase, params.id, ctx.user.id, body.phone);
+  if (!userId && !email) {
+    return NextResponse.json({ error: 'Search for somebody by name, or type their email address or phone number.' }, { status: 400 });
+  }
 
   // ── Someone who already has an account joins immediately ───────────────
   let targetUser: { id: string } | null = null;
@@ -45,6 +48,26 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       .from('group_members').select('id')
       .eq('group_id', params.id).eq('user_id', targetUser.id).maybeSingle();
     if (existing) return NextResponse.json({ error: 'Already a member' }, { status: 409 });
+
+    // Found by name and never in a group with the person adding them: they
+    // are asked, not added. An email address is different — somebody who
+    // has it was given it.
+    if (userId && userId !== ctx.user.id) {
+      const circle = await circleOf(supabase, ctx.user.id);
+      if (!circle) {
+        console.error('[members POST] not added — could not read who they share a group with', { group: params.id });
+        return NextResponse.json({ error: "We couldn't add them just now. Try again in a moment." }, { status: 503 });
+      }
+      if (!circle.has(userId)) {
+        const asked = await askToJoin(supabase, { groupId: params.id, by: ctx.user.id, userIds: [userId] }, pushSender());
+        if (!asked) {
+          console.error('[members POST] the invitation was not saved', { group: params.id });
+          return NextResponse.json({ error: "That invitation didn't send. Try again in a moment." }, { status: 503 });
+        }
+        if (!asked.length) return NextResponse.json({ error: "We can't find that person. Invite them by email instead." }, { status: 404 });
+        return NextResponse.json({ asked: true }, { status: 201 });
+      }
+    }
 
     // Whatever the trip already holds was booked without them, so they are
     // kept off it before they are let in — see lib/joining.ts.
@@ -135,6 +158,32 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   );
 }
 
+// A link to text, never a lookup: see lib/phone-invite.ts.
+async function byPhone(req: NextRequest, db: import('@supabase/supabase-js').SupabaseClient, groupId: string, by: string, typed: unknown) {
+  const phone = normalPhone(typed);
+  if (!phone) {
+    return NextResponse.json({ error: "That isn't a full phone number. Include the area code, like 555 123 4567, or a + and the country code.", fields: { phone: 'Include the area code.' } }, { status: 400 });
+  }
+  const address = phoneAddress(phone);
+  const { data: open } = await db.from('group_invites').select('token')
+    .eq('group_id', groupId).eq('email', address).eq('status', 'pending').maybeSingle();
+  let token = open?.token as string | undefined;
+  if (!token) {
+    token = newInviteToken();
+    const { error } = await db.from('group_invites').insert({
+      group_id: groupId, email: address, invited_by: by, token,
+      expires_at: new Date(Date.now() + INVITE_TTL_DAYS * 86400000).toISOString(),
+    });
+    if (error) {
+      console.error('[members POST] could not make the invite to text', { group: groupId, code: error.code });
+      return NextResponse.json({ error: "That invite didn't save. Try again in a moment." }, { status: 500 });
+    }
+  }
+  const { data: group } = await db.from('groups').select('name').eq('id', groupId).maybeSingle();
+  const link = `${appUrl(req).replace(/\/$/, '')}/invite/${token}`;
+  return NextResponse.json({ texting: true, phone, link, text: inviteText({ groupName: String(group?.name ?? '').trim() || 'our group', link }) }, { status: 201 });
+}
+
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
   const ctx = await requireGroupMember(params.id);
   if (isFail(ctx)) return ctx.error;
@@ -175,7 +224,7 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
   // Both at once: each is a courtesy, and the person leaving waits on them.
   const send = pushSender();
   await Promise.all([
-    tellWhereLeavingCompletesTheVote(ctx.db, params.id, String(targetUserId), send),
+    tellWhereLeavingCompletesTheVote(ctx.db, params.id, String(targetUserId), send, dressPlan),
     announceWhereLeavingCompletesAnswers(ctx.db, params.id, String(targetUserId), send),
   ]);
   return NextResponse.json({ success: true });
