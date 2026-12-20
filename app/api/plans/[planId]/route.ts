@@ -445,6 +445,12 @@ export async function PATCH(req: NextRequest, { params }: { params: { planId: st
   // Opening a vote is announced to the rest of the group (voteOpenedNote),
   // by whichever request moved the status: a double tap is two requests,
   // and only one of them may find it not yet open.
+  // A request naming nothing this route writes (a field it does not take is
+  // dropped by the schema) used to reach Postgres as an empty update and come
+  // back a 500. It is the caller's mistake, said as one.
+  if (Object.values(updates).every(v => v === undefined)) {
+    return NextResponse.json({ error: 'There was nothing to change on this plan.' }, { status: 400 });
+  }
   const openingVote = updates.status === 'voting' && plan.status !== 'voting';
   const write = () => {
     let q = supabase.from('plans').update(updates).eq('id', params.planId);

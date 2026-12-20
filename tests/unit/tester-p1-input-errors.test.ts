@@ -68,3 +68,10 @@ test('the server refuses a plan that ends before it starts, on create and on a m
   const move = readFileSync('app/api/plans/[planId]/route.ts', 'utf8');
   assert.match(move, /endsBeforeStart\(nextStart as string \| null, nextEnd as string \| null\)/);
 });
+
+test('a plan change naming nothing it can write is a 400, not a 500', () => {
+  const move = readFileSync('app/api/plans/[planId]/route.ts', 'utf8');
+  const guard = move.indexOf("'There was nothing to change on this plan.'");
+  assert.ok(guard > 0);
+  assert.ok(guard < move.indexOf("supabase.from('plans').update(updates)"), 'checked before the write');
+});
