@@ -72,3 +72,18 @@ export function dateRangeProblem(
   if (overnight && end === start) return { field: 'end', text: 'A trip needs at least one night. Pick a later last day.' };
   return null;
 }
+
+/**
+ * The server's half of the date check: a plan that ends before it starts.
+ * The pickers stop it on the screen, but an old client, a draft or a
+ * typed request walks past them, and on 2026-12-19 the live API saved a
+ * trip from 12 March to 10 March. Only the order is checked here: "today"
+ * is the person's own day, which the server does not know.
+ */
+export function endsBeforeStart(
+  start: string | null | undefined, end: string | null | undefined,
+): { error: string; fields: Record<string, string> } | null {
+  if (!start || !end || end >= start) return null;
+  const text = 'The last day is before the first day. Pick a later last day.';
+  return { error: text, fields: { end_date: text } };
+}

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireUser, isFail } from '@/lib/auth';
 import { toDateOrNull, nightsBetween } from '@/lib/dates';
 import { z } from 'zod';
-import { refusal } from '@/lib/field-errors';
+import { refusal, endsBeforeStart } from '@/lib/field-errors';
 import { track } from '@/lib/track';
 import { cachedDestinationPhoto } from '@/lib/discovery/destination-photo';
 import { placesFor } from '@/lib/discovery/real-places';
@@ -68,6 +68,8 @@ export async function POST(req: NextRequest) {
   }
   const body = parsed.data;
   const supabase = ctx.db;
+  const backwards = endsBeforeStart(toDateOrNull(body.start_date), toDateOrNull(body.end_date));
+  if (backwards) return NextResponse.json(backwards, { status: 400 });
 
   const user = ctx.user;
 

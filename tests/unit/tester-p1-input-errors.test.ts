@@ -56,3 +56,15 @@ test('the forms show it beside the field', () => {
     assert.ok(app.includes(`fieldProps("${id}"`), id);
   }
 });
+
+test('the server refuses a plan that ends before it starts, on create and on a move', async () => {
+  const { endsBeforeStart } = await import('../../lib/field-errors.ts');
+  assert.equal(endsBeforeStart('2027-03-12', '2027-03-15'), null);
+  assert.equal(endsBeforeStart('2027-03-12', '2027-03-12'), null); // a night out is one day
+  assert.equal(endsBeforeStart('2027-03-12', null), null);
+  assert.deepEqual(endsBeforeStart('2027-03-12', '2027-03-10')?.fields, { end_date: 'The last day is before the first day. Pick a later last day.' });
+  const create = readFileSync('app/api/plans/route.ts', 'utf8');
+  assert.match(create, /endsBeforeStart\(toDateOrNull\(body\.start_date\), toDateOrNull\(body\.end_date\)\)/);
+  const move = readFileSync('app/api/plans/[planId]/route.ts', 'utf8');
+  assert.match(move, /endsBeforeStart\(nextStart as string \| null, nextEnd as string \| null\)/);
+});

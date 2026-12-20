@@ -8,7 +8,7 @@ import { refundsOpen } from '@/lib/refunds';
 import { impactOfDateChange, describeImpact, needsConfirmation, stillWorksFor, blocksDateChange } from '@/lib/date-change';
 import { atVersion } from '@/lib/booking/claim';
 import { z } from 'zod';
-import { refusal } from '@/lib/field-errors';
+import { refusal, endsBeforeStart } from '@/lib/field-errors';
 import { track } from '@/lib/track';
 import { cachedDestinationPhoto } from '@/lib/discovery/destination-photo';
 import { within } from '@/lib/deadline';
@@ -340,6 +340,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { planId: st
 
     const nextStart = ('start_date' in updates ? updates.start_date : plan.start_date) ?? null;
     const nextEnd = ('end_date' in updates ? updates.end_date : plan.end_date) ?? null;
+    const backwards = endsBeforeStart(nextStart as string | null, nextEnd as string | null);
+    if (backwards) return NextResponse.json(backwards, { status: 400 });
 
     const [{ data: existing }, { data: windows }] = await Promise.all([
       supabase.from('bookings')
