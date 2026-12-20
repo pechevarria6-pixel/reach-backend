@@ -24,6 +24,7 @@ import { ticketSources } from "@/lib/tickets";
 import { findLinks } from "@/lib/find-links";
 import { pollWhileVisible } from "@/lib/poll";
 import { dateRangeProblem } from "@/lib/field-errors";
+import { normalPhone, smsHref } from "@/lib/phone-invite";
 import { byDay, dearestDay, linesYoureOff, lineCosts, budgetSplit, budgetLine } from "@/lib/budget";
 import { fetchWithin, isTimeout, stalled } from "@/lib/deadline";
 import { groupPills, categoryGroup } from "@/lib/discovery/category";
@@ -3745,6 +3746,34 @@ function GroupDetailScreen({onBack,groupId,groups,um,updateGroup,push,toast,setG
   );
 }
 
+// The people somebody has travelled with, most recent trip first: what the
+// add box offers before anything is typed (tester item 7). Read once per
+// screen; a failed read shows nothing rather than "nobody".
+function useRecentPeople(){
+  const [people,setPeople]=useState([]);
+  useEffect(()=>{
+    let live=true;
+    fetch("/api/users/search?recent=1").then(r=>r.ok?r.json():null)
+      .then(d=>{if(live&&Array.isArray(d?.users))setPeople(d.users);})
+      .catch(e=>console.error("[people] could not load who you travel with",e));
+    return()=>{live=false;};
+  },[]);
+  return people;
+}
+
+// One quiet row per person, the way a recents list reads. `action` is the
+// button's word; the whole row presses.
+function PersonRow({u,action,onPress,disabled}){
+  const c=toContact(u);
+  return(
+    <div className="ri" {...pressable} onClick={disabled?undefined:onPress} aria-disabled={disabled||undefined}>
+      <Av u={c} lg/>
+      <div className="ri-inf"><div className="ri-t">{c.name}</div><div className="ri-s">{u.knows===false?"On Reach — they'll be asked to join":"You've travelled together"}</div></div>
+      <button className="bsm bsm-p" disabled={disabled}>{action}</button>
+    </div>
+  );
+}
+
 // ─── EDIT GROUP ───────────────────────────────────────────────────────────────
 function EditGroupScreen({onBack,groupId,groups,um,updateGroup,toast,refreshGroup,leaveGroup,deleteGroup,saveGroupToServer,me,focus}){
   const group=groups.find(g=>g.id===groupId);
@@ -3769,6 +3798,24 @@ function EditGroupScreen({onBack,groupId,groups,um,updateGroup,toast,refreshGrou
   // now it is Undo for five seconds before anything is sent (lib/undo.ts).
 
   const isEmail=v=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((v||"").trim());
+  const phone=normalPhone(q);
+  const recent=useRecentPeople().filter(u=>!members.includes(u.id));
+
+  // Reach sends no texts. The invite is a link, and their own messages app
+  // opens with it written, to send or not (lib/phone-invite.ts).
+  const textInvite=async()=>{
+    if(busy||!phone)return;
+    if(isTempId(groupId)){toast("This group is still saving — try again in a moment");return;}
+    setBusy(true);
+    try{
+      const r=await fetch(`/api/groups/${groupId}/members`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone:q.trim()})});
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok)throw new Error(d.error||"That invite didn't save — try again");
+      loadInvites();setQ("");setResults([]);
+      window.location.href=smsHref(d.phone,d.text);
+    }catch(e){toast(e.message);}
+    finally{setBusy(false);}
+  };
 
   const loadInvites=async()=>{
     try{
@@ -3925,23 +3972,35 @@ function EditGroupScreen({onBack,groupId,groups,um,updateGroup,toast,refreshGrou
       <div style={{padding:"0 20px 10px"}}>
         <span className="sl">Add someone</span>
         <input ref={addRef} aria-label="Search people by name or email" className="inp" value={q} onChange={e=>search(e.target.value)}
-          placeholder="Search by name, or type an email to invite"
+          placeholder="Name, email or phone number"
           style={{width:"100%",marginTop:8}}/>
         {searching&&<div style={{fontSize:12,color:C.t2,marginTop:8}}>Searching…</div>}
+        {!searching&&phone&&(
+          <button className="bsm bsm-p" style={{marginTop:10}} disabled={busy} onClick={textInvite}>
+            {busy?"One moment…":`Text ${q.trim()} an invite`}
+          </button>
+        )}
         {!searching&&results.length===0&&isEmail(q)&&(
           <button className="bsm bsm-p" style={{marginTop:10}} disabled={busy}
             onClick={()=>addMember({email:q.trim()})}>
             {busy?"Sending…":`Invite ${q.trim()}`}
           </button>
         )}
-        {!searching&&results.length===0&&q.length>=2&&!isEmail(q)&&(
+        {!searching&&results.length===0&&q.length>=2&&!isEmail(q)&&!phone&&(
           <div style={{fontSize:12,color:searchFailed?C.red:C.t2,marginTop:8,lineHeight:1.5}}>
             {searchFailed
               ? "Couldn't search just now. Check your connection — they may well have an account."
-              : "Nobody found. Type their full email address to invite them."}
+              : "Nobody found. Type their email address or phone number to invite them."}
           </div>
         )}
       </div>
+
+      {!q&&recent.length>0&&(
+        <>
+          <div style={{padding:"6px 20px 4px"}}><span className="sl">People you've travelled with</span></div>
+          {recent.map(u=><PersonRow key={u.id} u={u} action="+ Add" disabled={busy} onPress={()=>addMember({userId:u.id})}/>)}
+        </>
+      )}
 
       {results.map(u=>{
         const c=toContact(u);
@@ -3980,7 +4039,7 @@ function EditGroupScreen({onBack,groupId,groups,um,updateGroup,toast,refreshGrou
               <div className="av-lg" style={{background:C.s3,color:C.t2,fontSize:18}}>✉️</div>
               <div className="ri-inf">
                 <div className="ri-t">{inv.name||inv.email}</div>
-                <div className="ri-s">{inv.name?"Waiting for them to say yes":"Waiting for them to sign in"}</div>
+                <div className="ri-s">{inv.byText?"Waiting for them to open the link":inv.name?"Waiting for them to say yes":"Waiting for them to sign in"}</div>
               </div>
               <button className="bsm bsm-r" onClick={()=>revokeInvite(inv.id)}>Withdraw</button>
             </div>
@@ -4132,6 +4191,7 @@ function CreateGroupScreen({onBack,setGroups,toast,um,saveGroupToServer,me,repla
   const [searchFailed,setSearchFailed]=useState(false);
   const [searching,setSearching]=useState(false);
   const isEmail=v=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((v||"").trim());
+  const recentPeople=useRecentPeople();
   const searchUsers=async(q)=>{
     setSearchQuery(q);
     if(!q||q.length<2){setSearchResults([]);return;}
@@ -4264,7 +4324,7 @@ function CreateGroupScreen({onBack,setGroups,toast,um,saveGroupToServer,me,repla
         <div>
           <div style={{padding:"0 20px 12px",fontSize:13,color:C.t2}}>Invite people to {name||"your group"}</div>
           <div style={{padding:"0 20px 12px"}}>
-            <input aria-label="Search people by name or email" className="inp" value={searchQuery||""} onChange={e=>searchUsers(e.target.value)} placeholder="Search by name or email..." style={{marginBottom:8}}/>
+            <input aria-label="Search people by name or email" className="inp" value={searchQuery||""} onChange={e=>searchUsers(e.target.value)} placeholder="Name or email" style={{marginBottom:8}}/>
             {searching&&<div style={{fontSize:12,color:C.t3,padding:"4px 0"}}>Searching...</div>}
             {(searchQuery||"").length>=2&&searchResults.length===0&&!searching&&isEmail(searchQuery)&&(
               <>
@@ -4274,7 +4334,7 @@ function CreateGroupScreen({onBack,setGroups,toast,um,saveGroupToServer,me,repla
                 </div>
               </>
             )}
-            {(searchQuery||"").length>=2&&searchResults.length===0&&!searching&&!isEmail(searchQuery)&&(
+            {(searchQuery||"").length>=2&&searchResults.length===0&&!searching&&!isEmail(searchQuery)&&!normalPhone(searchQuery)&&(
               <div style={{fontSize:12,color:searchFailed?C.red:C.t3,padding:"8px 0",lineHeight:1.5}}>
                 {searchFailed
                   ? "Couldn't search just now. Check your connection — they may well have an account."
@@ -4282,10 +4342,16 @@ function CreateGroupScreen({onBack,setGroups,toast,um,saveGroupToServer,me,repla
               </div>
             )}
             {(searchQuery||"").length<2&&(
-              <div style={{fontSize:12,color:C.t3,padding:"4px 0"}}>Search by name, or type an email address to invite somebody who isn't on Reach yet.</div>
+              <div style={{fontSize:12,color:C.t3,padding:"4px 0"}}>Search by name, or type an email address to invite somebody who isn't on Reach yet. To invite by phone, make the group first, then add them from it.</div>
+            )}
+            {normalPhone(searchQuery)&&(
+              <div style={{fontSize:12,color:C.t2,padding:"4px 0",lineHeight:1.5}}>Make the group first, then add them from it — Reach opens your messages with the invite written.</div>
             )}
           </div>
-          {searchResults.map(u=>{
+          {!(searchQuery||"")&&recentPeople.length>0&&(
+            <div style={{padding:"4px 20px 4px"}}><span className="sl">People you've travelled with</span></div>
+          )}
+          {[...searchResults,...(!(searchQuery||"")?recentPeople:[])].map(u=>{
             const sel=members.includes(u.id);
             // Search answers carry no address any more, and this row used to
             // print one under every name.

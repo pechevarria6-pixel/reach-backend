@@ -16,9 +16,45 @@ import { allowance } from '@/lib/rate-limit';
 const SEARCHES_PER_HOUR = 200;
 const LIMIT = 10;
 
+async function recent(db: import('@supabase/supabase-js').SupabaseClient, me: string) {
+  const mine = await db.from('group_members').select('group_id').eq('user_id', me);
+  if (mine.error) {
+    console.error('[users/search] could not read your groups for recent people', { code: mine.error.code });
+    return NextResponse.json({ error: 'Could not load the people you travel with' }, { status: 500 });
+  }
+  const groupIds = (mine.data ?? []).map(r => String(r.group_id));
+  if (!groupIds.length) return NextResponse.json({ users: [] });
+  const [plans, members] = await Promise.all([
+    db.from('plans').select('group_id, created_at').in('group_id', groupIds).order('created_at', { ascending: false }).limit(200),
+    db.from('group_members').select('group_id, user_id, users(id, name, avatar_url)').in('group_id', groupIds),
+  ]);
+  if (plans.error || members.error) {
+    console.error('[users/search] could not read recent people', { code: plans.error?.code ?? members.error?.code });
+    return NextResponse.json({ error: 'Could not load the people you travel with' }, { status: 500 });
+  }
+  // Groups in the order of their latest plan; groups with none after those.
+  const order = [...new Set([...(plans.data ?? []).map(p => String(p.group_id)), ...groupIds])];
+  const seen = new Set<string>([me]);
+  const users: { id: string; name: string | null; avatar_url: string | null; knows: true }[] = [];
+  for (const g of order) {
+    for (const m of (members.data ?? []).filter(r => String(r.group_id) === g)) {
+      const u = (Array.isArray(m.users) ? m.users[0] : m.users) as { id?: string; name?: string | null; avatar_url?: string | null } | null;
+      const id = String(m.user_id);
+      if (seen.has(id) || !u?.name?.trim()) continue;
+      seen.add(id);
+      users.push({ id, name: u.name ?? null, avatar_url: u.avatar_url ?? null, knows: true });
+    }
+  }
+  return NextResponse.json({ users: users.slice(0, 12) });
+}
+
 export async function GET(req: NextRequest) {
   const ctx = await requireUser();
   if (isFail(ctx)) return ctx.error;
+
+  // With nothing typed: the people you have travelled with, most recent
+  // trip first (item 7). Your own circle, so nothing anybody else can't see.
+  if (req.nextUrl.searchParams.get('recent') === '1') return recent(ctx.db, ctx.user.id);
 
   const raw = req.nextUrl.searchParams.get('q') || '';
   // PostgREST parses .or() as an expression: an unescaped comma, paren, quote

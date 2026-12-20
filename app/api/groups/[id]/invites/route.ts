@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireGroupMember, isFail } from '@/lib/auth';
 import { normalizeEmail } from '@/lib/invites';
 import { askedUser } from '@/lib/ask-to-join';
+import { phoneOf, phoneShown } from '@/lib/phone-invite';
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   const ctx = await requireGroupMember(params.id);
@@ -27,7 +28,10 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
   const nameOf = new Map((people ?? []).map(u => [String(u.id), u.name]));
   return NextResponse.json({ invites: invites.map(i => {
     const who = askedUser(i.email);
-    return who ? { ...i, email: null, name: nameOf.get(who) || 'Somebody on Reach' } : i;
+    if (who) return { ...i, email: null, name: nameOf.get(who) || 'Somebody on Reach' };
+    // A number is shown by its last four digits, to the group as to anybody.
+    const phone = phoneOf(i.email);
+    return phone ? { ...i, email: null, name: phoneShown(phone), byText: true } : i;
   }) });
 }
 
