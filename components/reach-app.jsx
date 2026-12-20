@@ -10766,7 +10766,51 @@ function deltaWords(cents,solo){
   if(n===0)return "No change in price";
   return `${cents>0?"+":"−"}$${n.toLocaleString()}${solo?"":" each"}`;
 }
-function ChoicePanel({booking,vertical,toast,onChanged,autoLoad=false,confirmFirst=false,solo=false}){
+// Cheaper on another day (tester item 12). One button, asked for rather
+// than searched on its own: each day is a search at the airline for every
+// flight on the trip. Only days that are cheaper are listed, and moving the
+// trip is the organiser's date change, with everything it disturbs shown
+// first (PlanDetailScreen moveDates).
+function FlexDays({planId,solo,organiser,onMove}){
+  const [s,setS]=useState({loading:false,days:null,why:null});
+  const usd=c=>"$"+((c||0)/100).toLocaleString(undefined,{maximumFractionDigits:0});
+  const look=async()=>{
+    setS({loading:true,days:null,why:null});
+    try{
+      const r=await fetchWithin(`/api/plans/${planId}/flexible`,{},60000,"checking other days");
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok)throw new Error(d.error||"Couldn't check other days just now");
+      setS({loading:false,days:d.days||[],why:d.why||null});
+    }catch(e){console.error("[flex] could not check other days",{planId},e);setS({loading:false,days:[],why:e.message});}
+  };
+  if(s.days===null)return(
+    <button className="bs" style={{marginTop:8}} disabled={s.loading} onClick={look}>
+      {s.loading?"Checking the days either side…":"Check other days"}
+    </button>
+  );
+  return(
+    <div style={{marginTop:10,paddingTop:8,borderTop:`1px solid ${C.border}`}}>
+      {s.days.length===0&&<div style={{fontSize:12,color:C.t2,lineHeight:1.5}}>{s.why||"Nothing cheaper a day or two either side."}</div>}
+      {s.days.map(d=>(
+        <div key={d.start} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 0"}}>
+          <div style={{flex:1,minWidth:0}}>
+            <div style={{fontSize:12.5,color:C.t1,fontWeight:600}}>{formatDates(d.start,d.end)}</div>
+            <div style={{fontSize:11.5,color:C.green}}>{`Flights about ${usd(d.perPersonSavingCents)} less${solo?"":" per person"}`}</div>
+          </div>
+          {organiser&&onMove&&<button className="bsm" onClick={()=>onMove(d.start,d.end)}>Move to these dates</button>}
+        </div>
+      ))}
+      {s.days.length>0&&(
+        <div style={{fontSize:11,color:C.t3,lineHeight:1.5,marginTop:2}}>
+          Flights only, as searched just now. The hotel is priced again for whatever dates you pick.
+          {!organiser&&!solo?" Whoever set the trip up can move its dates.":""}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ChoicePanel({booking,vertical,toast,onChanged,autoLoad=false,confirmFirst=false,solo=false,flex=null}){
   const [state,setState]=useState({loading:false,options:null,why:null});
   const [choosing,setChoosing]=useState(null);
   const [asking,setAsking]=useState(null);
@@ -10837,9 +10881,12 @@ function ChoicePanel({booking,vertical,toast,onChanged,autoLoad=false,confirmFir
           {booking.status==="confirmed"?"Booked — this one stays on the plan as it is.":"This one can't be changed right now."}
         </div>
       ):state.options===null?(
-        <button className="bs" style={{marginTop:10}} disabled={state.loading} onClick={load}>
-          {state.loading?"Looking…":vertical==="hotel"?"See other hotels":"See other flights"}
-        </button>
+        <>
+          <button className="bs" style={{marginTop:10}} disabled={state.loading} onClick={load}>
+            {state.loading?"Looking…":vertical==="hotel"?"See other hotels":"See other flights"}
+          </button>
+          {vertical==="flight"&&flex&&<FlexDays {...flex} solo={solo}/>}
+        </>
       ):(
         <div style={{marginTop:10}}>
           {state.options.length===0&&<div style={{fontSize:12,color:C.t2}}>{state.why||"Nothing else for those dates."}</div>}
@@ -11001,7 +11048,7 @@ function LineSuggestions({planId,item,list,canApply,toast,onList,onSwapped}){
   );
 }
 
-function ChangeSheet({plan,planId,groupId,item,booking,solo,locked,toast,onClose,onSwapped,onList,onBookingsChanged}){
+function ChangeSheet({plan,planId,groupId,item,booking,solo,locked,toast,onClose,onSwapped,onList,onBookingsChanged,organiser=false,onMoveDates=null}){
   const nightOut=plan?.type==="restaurant";
   const priced=PRICED_TYPES.has(item.type);
   const [alt,setAlt]=useState({loading:!priced||!booking,data:null,error:null});
@@ -11120,7 +11167,7 @@ function ChangeSheet({plan,planId,groupId,item,booking,solo,locked,toast,onClose
 
         {priced&&booking?(
           <ChoicePanel booking={booking} vertical={booking.vertical} toast={toast} autoLoad
-            confirmFirst={locked} solo={solo}
+            confirmFirst={locked} solo={solo} flex={{planId,organiser:organiser||solo,onMove:onMoveDates}}
             onChanged={async()=>{await onBookingsChanged?.();onClose();}}/>
         ):alt.loading?(
           <div style={{fontSize:12.5,color:C.t3,padding:"10px 0"}}>Looking at what else is near the rest of the day…</div>
@@ -12914,7 +12961,8 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
         <ChangeSheet plan={plan} planId={planId} groupId={groupId} item={changing}
           booking={bookingFor(changing,planBookings)} solo={soloTrip} locked={lockedNow}
           toast={toast} onClose={()=>setChanging(null)} onSwapped={lineSwapped}
-          onList={setLineSuggestions} onBookingsChanged={refreshBookings}/>
+          onList={setLineSuggestions} onBookingsChanged={refreshBookings}
+          organiser={organiserHere} onMoveDates={(s,e)=>{setChanging(null);moveDates(s,e);}}/>
       )}
       <div style={{background:`linear-gradient(145deg,#1a1060,${C.accent})`,padding:"calc(18px + env(safe-area-inset-top)) 20px 22px",flexShrink:0}}>
         {/* The back button floats (position:absolute), so it is not in this
