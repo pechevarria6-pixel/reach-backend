@@ -1,4 +1,5 @@
 import { leaveDay, trimLeaveDay, type LeaveDay } from '@/lib/leave-day';
+import { alertKeyRefused } from '@/lib/observe/key-alert';
 import { NextRequest, NextResponse } from 'next/server';
 import { archetypeFor, playbookGuidance, PlaybookSchema } from '@/lib/playbooks';
 import { datedDays } from '@/lib/calendar';
@@ -1535,6 +1536,7 @@ you have made up; a day that is simply a good day is allowed to be one.`;
         destination, nights, status: e?.status, message: e?.message,
       });
       const status = ourSide(e) ? 503 : e?.status === 429 ? 429 : 502;
+      if (status === 503) await alertKeyRefused(ctx.db, { userId: ctx.user.id, provider: 'Anthropic', detail: `The AI key was refused (HTTP ${e?.status ?? '?'}). Trip ideas and itineraries fail for everybody until ANTHROPIC_API_KEY is replaced in Vercel.` });
       return NextResponse.json(
         { error: status === 503 ? OUR_SIDE : status === 429
             ? 'Reach is busy right now — try again in a moment.'
@@ -2123,6 +2125,7 @@ Return JSON only, shaped exactly like this:
       groupId, nights, effectiveBudget, status: e?.status, message: e?.message,
     });
     const status = ourSide(e) ? 503 : e?.status === 429 ? 429 : 502;
+    if (status === 503) await alertKeyRefused(ctx.db, { userId: ctx.user.id, provider: 'Anthropic', detail: `The AI key was refused (HTTP ${e?.status ?? '?'}). Trip ideas and itineraries fail for everybody until ANTHROPIC_API_KEY is replaced in Vercel.` });
     return NextResponse.json(
       { error: status === 503 ? OUR_SIDE : status === 429
           ? 'Reach is busy right now — try again in a moment.'
