@@ -179,30 +179,33 @@ test('10: a vote on options put to the group can be moved to another', () => {
   const cast = plan.slice(plan.indexOf('const castVote=async opt=>{'), plan.indexOf('const vetoOption='));
   assert.doesNotMatch(cast, /if\(myVote\)return;/);
   assert.match(cast, /if\(myVote===opt\|\|voteBusy\)return;/);
-  assert.match(cast, /moved\(p\.votes\|\|\{\},before,opt\)/, 'one off the old option as one goes on the new');
-  assert.match(plan, /myVote\?"Change vote to this":"Vote for this"/);
-  // The trip-ideas vote already moves; it stays that way.
-  assert.match(fn('TripIdeas'), /if\(before&&c\[before\]>0\)c\[before\]-=1;/);
+  // Anonymous: no count moves on the screen, only your own vote.
+  assert.doesNotMatch(cast, /moved\(|p\.votes/);
+  assert.match(plan, /myVote\?"Change my vote to this":"Vote for this"/);
+  // The ballot moves a vote too ("Change my vote"), and never by a count.
+  assert.match(fn('TripIdeas'), /"Change my vote"/);
+  assert.doesNotMatch(fn('TripIdeas'), /counts\[|c\[before\]/);
 });
 
 // ── 11. Vetoes on options put to the group ──────────────────────────────
-test('11: options put to the group show their vetoes and can be vetoed', () => {
+test('11: options put to the group can be vetoed, and no veto is counted on screen', () => {
   const plan = fn('PlanDetailScreen');
   assert.match(plan, /body:JSON\.stringify\(\{veto:opt,on\}\)/);
-  assert.match(plan, /\$\{plural\(x,"veto","vetoes"\)\}/);
+  assert.doesNotMatch(plan, /plural\(x,"veto","vetoes"\)|vetoCounts/);
   assert.match(plan, /voteView\?\.vetoesAvailable&&!mine&&/, 'never on the one you voted for: the server refuses it');
 });
 
 // ── 12. A closed vote says so first ──────────────────────────────────────
-test('12: while votes are closed the wait is said first, and the vote faces wait', () => {
+test('12: while votes are closed the wait is said first, and the vote dots wait', () => {
   const plan = fn('PlanDetailScreen');
   const vote = plan.slice(plan.indexOf('atab==="vote"&&!plan.hasIdeas'));
   const closed = vote.indexOf('{!votingOpen&&prefs&&(');
   const options = vote.indexOf('{plan.options.map(opt=>{');
-  const faces = vote.indexOf('<WaitFaces planId={planId} kind="vote"');
+  const dots = vote.indexOf('<VoteDots voted={totalV}');
   assert.ok(closed > 0 && closed < options, 'the closed state comes before the options');
   const openBlock = vote.indexOf('{votingOpen&&(()=>{');
-  assert.ok(openBlock >= 0 && openBlock < faces && faces < vote.indexOf('})()}', openBlock), 'the vote faces only inside the votes-open block');
+  assert.ok(openBlock >= 0 && openBlock < dots && dots < vote.indexOf('})()}', openBlock), 'the vote dots only inside the votes-open block');
+  assert.doesNotMatch(vote, /<WaitFaces planId=\{planId\} kind="vote"/, 'no faces under a vote: they said who had not voted');
   assert.doesNotMatch(vote, /Voting opens once everyone has answered\./, 'said once, in the box above, not on every option');
 });
 
@@ -344,7 +347,7 @@ test('review 7: a tie on a set place is settled, never locked in over', () => {
     ...input(me, { status: 'voting', destStyle: 'fixed', hasOptions: true, itinerary: [{ id: 'l1', title: 'Dinner', type: 'restaurant' }] },
       { members: members(true), waitingOn: [], solo: false }),
     funding: { memberCount: 2, targetCents: 0, collectedCents: 0 } as never,
-    vote: { decided: true, myVote: 'Beach', everyoneVoted: true, stillToVote: [], tied: ['Beach', 'Food'],
+    vote: { decided: true, myVote: 'Beach', everyoneVoted: true, voted: 2, members: 2, tied: ['Beach', 'Food'],
       organiser: { name: 'Pat', isYou: me === A } },
   });
   const a = getNextAction(tieInput(A))!;
@@ -375,7 +378,7 @@ test('review 9: a plan with no name opens a sentence with a capital', () => {
 test('review 10: before a kind is picked neither the bar nor the draft card says a total', () => {
   const flow = fn('CreatePlanFlow');
   assert.match(flow, /\(planType\?STEPS:STEPS\.slice\(0,step\+1\)\)\.map/);
-  assert.match(APP, /Step \{\(dr\.step\|\|0\)\+1\}\{totalSteps\?` of \$\{totalSteps\}`:""\}/);
+  assert.match(APP, /Step \{draft\.step\}\{draft\.totalSteps\?` of \$\{draft\.totalSteps\}`:""\}/);
 });
 test('review 11: no comment promises a Try again the status never gives', () => {
   assert.doesNotMatch(fn('GroupTripScreen'), /The status decides whether a Try again is offered/);

@@ -473,10 +473,10 @@ export function getNextAction(input: NextActionInput): NextAction | null {
         return say({ state: 'vote_open', title: 'Pick the one you want', body: `The vote on ${called(plan)} is open.`,
           cta: { label: 'Vote →', ...nav('planDetail', 'vote') }, chip: 'Voting' });
       }
-      if (!v.everyoneVoted) {
-        // Anonymous: how many are in, never who.
-        const of = typeof v.voted === 'number' && typeof v.members === 'number' && v.members > 0
-          ? `${v.voted} of ${v.members} have voted. ` : '';
+      // Anonymous: how many are in, never who. Only when the count says
+      // somebody is still to vote — an unread count is not a wait.
+      if (!v.everyoneVoted && !solo && typeof v.voted === 'number' && typeof v.members === 'number' && v.voted < v.members) {
+        const of = `${v.voted} of ${v.members} have voted. `;
         return say({ state: 'waiting_on_others', title: "You've voted",
           body: `${of}Votes are anonymous. The group only sees the winning trip.`,
           cta: { label: 'See your vote →', ...nav('planDetail', 'vote') }, chip: 'Voting' });

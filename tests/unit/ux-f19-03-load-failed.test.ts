@@ -31,7 +31,7 @@ test('Groups shows the retry, not "Nothing planned yet", when the load failed', 
 test('Home shows the retry, not "Three ways to start", when the load failed', () => {
   const h = fn('HomeScreen');
   assert.match(h, /loadFailed&&<TripsLoadFailed why=\{loadFailed\} onRetry=\{onRetry\}\/>/);
-  assert.match(h, /groups\.length===0&&!loading&&!loadFailed&&\(<>/);
+  assert.match(h, /!active&&!\(groups\.length===0&&\(loading\|\|loadFailed\)\)&&\(/, 'the new-plan hero is held back over a failed load');
 });
 
 test('the card says what happened and offers only the retry', () => {

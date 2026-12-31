@@ -1408,6 +1408,20 @@ function HomeScreen({groups,um,push,toast,loading,loadFailed,onRetry,user,setTab
     push("createPlan",{fresh:true,...(t?{seed:{planName:t.slice(0,80)}}:{})});
   };
   const ctaLabel=l=>String(l||"").replace(/\s*→\s*$/,"");
+  // A half-finished plan on this device: one quiet line to pick it up.
+  const draft=(()=>{
+    if(!mounted)return null;
+    try{
+      const d=window.localStorage.getItem("reach_plan_draft");
+      if(!d)return null;
+      const dr=JSON.parse(d);
+      if(!dr?.planType&&!dr?.gid)return null;
+      const typeLabel=dr.planType==="restaurant"?"dinner out":dr.planType==="concert"?"concert night":dr.planType==="weekend"?"weekend away":"trip";
+      // The flow's own list of screens; before a kind is picked, no total.
+      const totalSteps=dr.planType?createPlanSteps(dr.planType).length:null;
+      return {typeLabel,step:(dr.step||0)+1,totalSteps};
+    }catch(e){return null;}
+  })();
   const members=active?(active.plan.group?.memberIds||[]).length:0;
   const meta=active?[active.plan.dates,members>1?`${members} people`:null,active.plan.budget>0?`budget $${active.plan.budget.toLocaleString()} each`:null].filter(Boolean).join(" · "):"";
 
@@ -1476,14 +1490,20 @@ function HomeScreen({groups,um,push,toast,loading,loadFailed,onRetry,user,setTab
       )}
 
       {/* With no active trip, planning something new is the whole screen. */}
-      {!active&&!(groups.length===0&&loading)&&(
+      {!active&&!(groups.length===0&&(loading||loadFailed))&&(
         <div className="r-card" style={{padding:16}}>
           <Banner/>
           {planInput(true)}
           <p className="r-small">Name it, then Reach asks the group what they're into and finds three trips that fit.</p>
+          <button type="button" className="r-link" onClick={()=>push("createPlan",{fresh:true,evening:true})}>Just one evening? Sort a night out</button>
         </div>
       )}
       {active&&planInput(false)}
+      {draft&&(
+        <button type="button" className="r-link" onClick={()=>push("createPlan",{})}>
+          Pick up your {draft.typeLabel} · Step {draft.step}{draft.totalSteps?` of ${draft.totalSteps}`:""}
+        </button>
+      )}
     </div>
   );
 }
@@ -7172,16 +7192,19 @@ function TripIdeas({planId,groupId,group,plan,toast,um,updateGroup,refreshGroup,
     if(!o||busy||closed||isTempId(planId))return;
     setBusy(o.title);
     haptic();
+    const was=v;
     const before=v.myVote;
+    // Your own vote shows at once; nothing else moves (no counts by option).
+    setV(x=>x?{...x,myVote:o.title}:x);
     try{
       const r=await fetch(`/api/plans/${planId}/vote`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({option:o.title})});
       const d=await r.json().catch(()=>({}));
       if(!r.ok)throw new Error(d.error||"");
-      setV(x=>x?{...x,myVote:o.title}:x);
       forgetNext(planId);
       toast(before?`Changed your vote to ${show(o.title)}`:`Voted for ${show(o.title)}`);
     }catch(e){
       console.error("[tripIdeas] vote failed",e);
+      setV(was);
       toast({msg:revertWords(e.message,"your vote"),warn:true});
     }
     await load();
@@ -13744,7 +13767,7 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
                         :tie
                         ?tie
                         :everyone
-                        ?(winner?`The group picked ${winner}.`:"Everyone's voted.")
+                        ?(winner?`The group picked ${winner}.`:"All the votes are in.")
                         :`${totalV} of ${members} have voted. Votes are anonymous.`}
                     </div>
                   </div>

@@ -82,9 +82,13 @@ test('an older answer with a day tip still parses, and the tip stays behind', ()
   assert.equal(out!.itinerary[0].morning.tip, 'Go before the heat.');
 });
 
-test('price diversity is enforced by the schema, not just the prompt', () => {
+test('options carry a kind, never a price tier (REACH-DESIGN-REFRESH-2026-12-31)', () => {
   const item = (TRIPS_JSON_SCHEMA as any).properties.trips.items;
-  assert.deepEqual(item.properties.tier.enum, ['saver', 'on_budget', 'stretch']);
+  assert.equal(item.properties.tier, undefined);
+  assert.ok(!item.required.includes('tier'));
+  assert.equal(item.properties.kind.type, 'string');
+  assert.ok(item.required.includes('kind'));
+  assert.doesNotMatch(JSON.stringify(TRIPS_JSON_SCHEMA), /saver|stretch|on_budget/);
 });
 
 test('the trips array carries no minItems, which the API rejects', () => {
@@ -204,7 +208,7 @@ const costs = (f: number, a: number, g: number, fd: number, ac: number, m: numbe
 
 test('cost lines are scaled to match the headline total', () => {
   // The real case: $2,380 headline, parts adding to $1,800.
-  const trip = { destination: 'Algarve', tier: 'saver', total_per_person: 2380,
+  const trip = { destination: 'Algarve', total_per_person: 2380,
                  costs: costs(500, 600, 200, 300, 150, 50) };
   const out = reconcileCosts(trip);
   const sum = Object.values(out.costs).reduce((a, c) => a + c.per_person, 0);
@@ -212,7 +216,7 @@ test('cost lines are scaled to match the headline total', () => {
 });
 
 test('reconciling never invents a negative line', () => {
-  const trip = { destination: 'X', tier: 'saver', total_per_person: 10,
+  const trip = { destination: 'X', total_per_person: 10,
                  costs: costs(500, 600, 200, 300, 150, 50) };
   const out = reconcileCosts(trip);
   for (const [k, c] of Object.entries(out.costs)) {
@@ -221,32 +225,32 @@ test('reconciling never invents a negative line', () => {
 });
 
 test('a trip whose parts already sum correctly is left alone', () => {
-  const trip = { destination: 'Y', tier: 'saver', total_per_person: 1800,
+  const trip = { destination: 'Y', total_per_person: 1800,
                  costs: costs(500, 600, 200, 300, 150, 50) };
   assert.deepEqual(reconcileCosts(trip), trip);
 });
 
 test('a repeated destination is dropped, whatever its id', () => {
-  const mk = (destination: string, tier: string) =>
-    ({ destination, tier, total_per_person: 1800, costs: costs(500, 600, 200, 300, 150, 50) });
-  const out = normalizeTrips([mk('Algarve', 'saver'), mk('Corsica', 'on_budget'),
-                              mk('Croatian Coast', 'stretch'), mk('croatian coast', 'stretch')]);
+  const mk = (destination: string, kind: string) =>
+    ({ destination, kind, total_per_person: 1800, costs: costs(500, 600, 200, 300, 150, 50) });
+  const out = normalizeTrips([mk('Algarve', 'Beach'), mk('Corsica', 'City and food'),
+                              mk('Croatian Coast', 'Mountains'), mk('croatian coast', 'Mountains')]);
   assert.equal(out.length, 3);
   assert.deepEqual(out.map(t => t.destination), ['Algarve', 'Corsica', 'Croatian Coast']);
 });
 
-test('trimming to three keeps one of each tier', () => {
-  const mk = (destination: string, tier: string) =>
-    ({ destination, tier, total_per_person: 1800, costs: costs(500, 600, 200, 300, 150, 50) });
-  const out = normalizeTrips([mk('A', 'saver'), mk('B', 'saver'), mk('C', 'saver'),
-                              mk('D', 'on_budget'), mk('E', 'stretch')]);
-  assert.deepEqual([...out.map(t => t.tier)].sort(), ['on_budget', 'saver', 'stretch']);
+test('trimming to three keeps the first three, in order — there are no tiers to balance', () => {
+  const mk = (destination: string, kind: string) =>
+    ({ destination, kind, total_per_person: 1800, costs: costs(500, 600, 200, 300, 150, 50) });
+  const out = normalizeTrips([mk('A', 'Beach'), mk('B', 'Beach'), mk('C', 'Beach'),
+                              mk('D', 'City and food'), mk('E', 'Mountains')]);
+  assert.deepEqual(out.map(t => t.destination), ['A', 'B', 'C']);
 });
 
 test('fewer than three is passed through rather than padded', () => {
-  const mk = (destination: string, tier: string) =>
-    ({ destination, tier, total_per_person: 1800, costs: costs(500, 600, 200, 300, 150, 50) });
-  assert.equal(normalizeTrips([mk('A', 'saver'), mk('B', 'stretch')]).length, 2);
+  const mk = (destination: string, kind: string) =>
+    ({ destination, kind, total_per_person: 1800, costs: costs(500, 600, 200, 300, 150, 50) });
+  assert.equal(normalizeTrips([mk('A', 'Beach'), mk('B', 'Mountains')]).length, 2);
 });
 
 // ── Filler ────────────────────────────────────────────────────────────────
@@ -284,12 +288,12 @@ test('dropFillerDays copes with the older flat shape', () => {
 
 test('when the group has chosen the place, three options there all survive', () => {
   // Deduping on destination is right when the model repeats itself and wrong
-  // when all three are meant to be the same town at three budgets — it threw
+  // when all three are meant to be the same town, done three ways — it threw
   // two away and showed somebody a single "choice".
   const atOnePlace = [
-    { id: '1', destination: 'Breckenridge, USA', tier: 'saver', total_per_person: 1300, costs: {} },
-    { id: '2', destination: 'Breckenridge, USA', tier: 'on_budget', total_per_person: 2000, costs: {} },
-    { id: '3', destination: 'Breckenridge, USA', tier: 'stretch', total_per_person: 2600, costs: {} },
+    { id: '1', destination: 'Breckenridge, USA', total_per_person: 1300, costs: {} },
+    { id: '2', destination: 'Breckenridge, USA', kind: 'City and food', total_per_person: 2000, costs: {} },
+    { id: '3', destination: 'Breckenridge, USA', kind: 'Mountains', total_per_person: 2600, costs: {} },
   ];
   assert.equal(normalizeTrips(atOnePlace, true).length, 3);
   // And the old behaviour is untouched when the destination is the choice.

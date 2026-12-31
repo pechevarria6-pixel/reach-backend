@@ -64,7 +64,7 @@ test('the last person off a flight takes the flight off the plan; a dinner keeps
 });
 
 test('everybody driving gets the no-flight line, never a fare for nobody', () => {
-  const est = awayEstimate({ tier: 'on_budget', total_per_person: 1500, costs: { flights: { per_person: 400 }, accommodation: { per_person: 600 } } }, { nights: 3 });
+  const est = awayEstimate({ total_per_person: 1500, costs: { flights: { per_person: 400 }, accommodation: { per_person: 600 } } }, { nights: 3 });
   const lines = awayLines(est, { town: 'Asheville', party: 2, driving: 2, solo: false });
   assert.equal(lines.some(l => l.type === 'flight'), false);
   assert.equal(lines[0].title, 'Everyone is driving or already has a flight');
@@ -86,7 +86,7 @@ test('kept off by joining late is not driving', () => {
   ];
   assert.deepEqual(whoIsOff([{ id: 'f1', status: 'confirmed' }], skips, members, joins), { driving: 1, late: 1, nobodyFlying: false });
 
-  const est = awayEstimate({ tier: 'on_budget', total_per_person: 1500, costs: { flights: { per_person: 400 }, accommodation: { per_person: 600 } } }, { nights: 3 });
+  const est = awayEstimate({ total_per_person: 1500, costs: { flights: { per_person: 400 }, accommodation: { per_person: 600 } } }, { nights: 3 });
   const flight = awayLines(est, { town: 'Lisbon', party: 4, driving: 1, joinedLate: 1, solo: false }).find(l => l.type === 'flight')!;
   assert.equal(flight.flying, 2);
   assert.equal(flight.party_cents, 80000);

@@ -30,7 +30,7 @@ test('a trip card credits its photo on one line, over a scrim', () => {
 });
 
 test('"Sort one evening" opens a fresh plan that remembers it is an evening', () => {
-  assert.match(app, /cta:"Sort one evening →",action:\(\)=>push\("createPlan",\{fresh:true,evening:true\}\)/);
+  assert.match(app, /onClick=\{\(\)=>push\("createPlan",\{fresh:true,evening:true\}\)\}>Just one evening\? Sort a night out</);
   assert.match(app, /const \[allKinds,setAllKinds\]=useState\(!evening\);/);
   assert.match(app, /\.filter\(t=>allKinds\|\|t\.id===planType\|\|t\.id==="restaurant"\|\|t\.id==="concert"\)/);
   assert.match(app, /Planning something bigger\? A trip or a weekend →/);
