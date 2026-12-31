@@ -137,7 +137,7 @@ test('the vote is not offered while the server is still waiting on answers', () 
       ],
       waitingOn: ['Sam'], solo: false,
     },
-    vote: { myVote: null, everyoneVoted: false, stillToVote: ['you', 'Sam'], mayPick: true, decided: false,
+    vote: { myVote: null, everyoneVoted: false, voted: 0, members: 2, mayPick: true, decided: false,
       organiser: { name: 'Pat', isYou: true } } as never,
     now: new Date('2026-11-05T15:00:00Z'),
   };

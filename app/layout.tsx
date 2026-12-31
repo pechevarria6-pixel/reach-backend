@@ -1,7 +1,7 @@
 import { ClerkProvider } from '@clerk/nextjs';
 import type { Metadata, Viewport } from 'next';
 import { Fraunces, Inter } from 'next/font/google';
-import { DEFAULT_THEME, SHELL, SURFACE, THEME_KEY } from '@/lib/brand';
+import { SHELL, SURFACE, THEME_SCRIPT } from '@/lib/brand';
 import '@/styles/theme.css';
 
 // Fraunces for display — the reference screens' headings are a high-contrast
@@ -56,8 +56,8 @@ export const viewport: Viewport = {
   // to magnify text could not.
   maximumScale: 5,
   viewportFit: 'cover',
-  // The browser chrome follows the system preference. The in-app toggle can
-  // disagree with it, which is acceptable: this only tints the address bar.
+  // --bg per theme. The app keeps an unmediated theme-color tag in step with
+  // the person's choice once it mounts.
   themeColor: [
     { media: '(prefers-color-scheme: light)', color: SURFACE.light },
     { media: '(prefers-color-scheme: dark)', color: SURFACE.dark },
@@ -84,10 +84,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           {/* Runs before first paint: reads the stored choice and stamps it on
               <html> so the correct palette is already in place. Wrapped in
               try/catch because storage throws in private windows. */}
-          <script dangerouslySetInnerHTML={{ __html:
-            `(function(){var t='${DEFAULT_THEME}';try{var s=localStorage.getItem('${THEME_KEY}');` +
-            `if(s==='dark'||s==='light')t=s;}catch(e){}` +
-            `document.documentElement.setAttribute('data-theme',t);})();` }} />
+          <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         </head>
         <body style={{ margin: 0, background: 'var(--shell-page)' }}>
           {children}

@@ -36,13 +36,14 @@ test('a rebuild puts back only the away lines the plan lost', () => {
   assert.match(build, /afterAwayRebuild\(plan\.itinerary,fresh,d\.restore\|\|null,/);
 });
 
-test('the days stage is told the tier and the estimate, so its lines carry them', () => {
+test('the days stage is told the estimate, so its lines carry it — and no price tier', () => {
   const data = between('function tripDataFor(', '\n}\n');
-  for (const k of ['tier:', 'total_per_person:', 'away:', 'city:', 'country_code:']) assert.ok(data.includes(k), k);
+  for (const k of ['total_per_person:', 'away:', 'city:', 'country_code:']) assert.ok(data.includes(k), k);
+  assert.ok(!data.includes('tier:'), 'three different trips carry no tier');
 });
 
 test('the client fallback keeps an unpriced flight as a line, as the server does', () => {
-  const est = awayEstimate({ destination: 'Lisbon', tier: 'on_budget', total_per_person: 900, costs: { accommodation: { per_person: 600 } } }, { nights: 5 });
+  const est = awayEstimate({ destination: 'Lisbon', total_per_person: 900, costs: { accommodation: { per_person: 600 } } }, { nights: 5 });
   const rows = awayLines(est, { town: 'Lisbon', start: '2026-11-02', end: '2026-11-07', party: 2, solo: false }).map(rowOf);
   const flight = rows.find(r => r.type === 'flight');
   assert.ok(flight, 'no price is not no flight');

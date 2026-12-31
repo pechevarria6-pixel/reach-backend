@@ -166,8 +166,10 @@ test('9a: a called-off or finished plan is not "Coming up"', () => {
   assert.deepEqual(sections.find(s => s.key === 'past')?.plans.map(p => p.id), ['done']);
 });
 test('9b: no "Change vote to this" on an option you vetoed', () => {
-  assert.match(APP, /\{!vetoed&&<button disabled=\{!!busy\|\|mine\} onClick=\{\(\)=>cast\(o\)\}/);
-  assert.match(APP, /\{!vetoed&&<button disabled=\{!!voteBusy\|\|mine\} onClick=\{\(\)=>castVote\(opt\)\}/);
+  // The ballot will not cast a vote for a row you ruled out; the plan screen
+  // shows no vote button beside your own veto.
+  assert.match(APP, /disabled=\{!chosen\|\|!!busy\|\|chosen\.title===v\.myVote\|\|vetoedByMe\(chosen\)\} onClick=\{\(\)=>cast\(chosen\)\}/);
+  assert.match(APP, /\{!vetoed&&<button className="bs" style=\{\{flex:1,minHeight:44\}\} disabled=\{!!voteBusy\|\|mine\} onClick=\{\(\)=>castVote\(opt\)\}/);
 });
 test('9c: "everyoneIn" is whether everyone answered, not whether this request announced it', async () => {
   const fake = (members: string[], said: string[]) => ({

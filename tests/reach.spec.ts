@@ -149,7 +149,7 @@ test.describe('3. Discover tab', () => {
   });
 });
 
-test.describe('4. Groups tab', () => {
+test.describe('4. Trips tab', () => {
   test.beforeEach(async ({ page }) => {
     await signIn(page);
     await waitForApp(page);
@@ -160,7 +160,7 @@ test.describe('4. Groups tab', () => {
   });
 
   test('Groups screen loads', async ({ page }) => {
-    await expect(page.locator('text=/Groups|Your groups/i').first()).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('text=/Trips|Groups|Your groups/i').first()).toBeVisible({ timeout: 15000 });
   });
 
   test('Create group button exists', async ({ page }) => {
@@ -395,17 +395,19 @@ test.describe('11. Stripe config', () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────
-// 12. Theme. Light is the default, and a stored choice is applied before
-//     first paint so dark users never see a light frame flash past.
+// 12. Theme. The device decides unless a choice is stored, and a stored
+//     choice is applied before first paint so nobody sees a frame flash past.
 test.describe('12. Theme', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test('Defaults to the brand (dark) with no stored preference, on every page', async ({ page }) => {
-    // Dark became the app's default on 2026-09-17 (23e8be6), but the shell
-    // stamped nothing, so the pages around the app fell back to cream.
-    for (const path of ['/', '/sign-in']) {
-      await page.goto(`${BASE_URL}${path}`);
-      expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('dark');
+  test('With nothing stored, the theme follows the device, on every page', async ({ page }) => {
+    // REACH-DESIGN-REFRESH-2026-12-31: Match device is the default.
+    for (const scheme of ['dark', 'light'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      for (const path of ['/', '/sign-in']) {
+        await page.goto(`${BASE_URL}${path}`);
+        expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe(scheme);
+      }
     }
   });
 

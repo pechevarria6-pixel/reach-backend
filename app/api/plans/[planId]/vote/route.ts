@@ -1,3 +1,4 @@
+import { memberVoteView } from '@/lib/vote-anon';
 import { NextRequest, NextResponse } from 'next/server';
 import { requirePlanMember, isFail } from '@/lib/auth';
 import { planReadiness, waitingSentence } from '@/lib/plan-readiness';
@@ -179,9 +180,10 @@ async function veto(db: import('@supabase/supabase-js').SupabaseClient, planId: 
 // Also members only: a tally is how a group is leaning, and it was readable by
 // anybody signed in who had the plan's id.
 //
-// Counts, never names against a choice: how many votes and vetoes each idea
-// has, the caller's own vote and vetoes, and who is still to vote — a name
-// and a yes or no, the same as readiness.
+// Anonymous (REACH-DESIGN-REFRESH-2026-12-31): how many have voted, how many
+// members, the caller's own vote and vetoes, and the status. No per-option
+// counts, no leader or tie, no names — see lib/vote-anon.ts. After it closes,
+// the winner only (`result`, `picked`).
 export async function GET(_: NextRequest, { params }: { params: { planId: string } }) {
   const ctx = await requirePlanMember(params.planId);
   if (isFail(ctx)) return ctx.error;
@@ -219,7 +221,6 @@ export async function GET(_: NextRequest, { params }: { params: { planId: string
     ideas, votes: votes ?? [], memberIds: members.map(m => m.userId), startDate: plan.start_date ?? null, now: new Date(),
   }) : null;
   const organiser = organiserOf(members, plan.created_by ?? null);
-  const nameOf = new Map(members.map(m => [m.userId, firstName(m.name)]));
 
   // Each idea's weather for the dates the plan holds now, not the ones it was
   // made for: the dates can move while the vote is open, and the card and
@@ -233,14 +234,12 @@ export async function GET(_: NextRequest, { params }: { params: { planId: string
     : null;
 
   return NextResponse.json({
-    // Kept for older screens: counts by option and how many votes in all.
-    tally: view.counts,
-    total: view.voted,
-
     ideas: ideas ? { set: ideas.set, mode: ideas.mode, foundAt: ideas.foundAt, options } : null,
     closesAt: outcome?.state === 'open' ? outcome.closesAt : null,
+    // The ballot during a runoff: which ideas are still in it. A list to vote
+    // on, never how many each had.
     runoff: ideas?.runoff?.titles ?? null,
-    result: ideas?.result ?? null,
+    result: ideas?.result ? { title: ideas.result.title, at: ideas.result.at } : null,
     ideasAvailable,
     vetoesAvailable: vetoRead.available,
     status: plan.status ?? null,
@@ -248,25 +247,7 @@ export async function GET(_: NextRequest, { params }: { params: { planId: string
     // Where it is going, once picked — so a screen still open on the vote
     // says "<place> it is" rather than "you can change your vote".
     picked: plan.destination_style !== 'undecided' ? (plan.title ?? null) : null,
-    counts: view.counts,
-    vetoes: view.vetoes,
-    myVote: view.myVote,
-    myVetoes: view.myVetoes,
-    voted: view.voted,
-    members: view.total,
-    everyoneVoted: view.everyoneVoted,
-    stillToVote: view.notVoted.map(id => (id === ctx.user.id ? 'you' : nameOf.get(id) ?? 'Someone')),
-    // Everyone, by id, for the faces: a grey face is tapped to nudge that
-    // one person (POST /notify { kind: "vote", userId }). Whether each has
-    // voted, never what for.
-    people: members.map(m => ({
-      userId: m.userId,
-      name: m.userId === ctx.user.id ? 'You' : (nameOf.get(m.userId) ?? 'Someone'),
-      isYou: m.userId === ctx.user.id,
-      voted: !view.notVoted.includes(m.userId),
-    })),
-    leader: view.leader,
-    tied: view.tied,
+    ...memberVoteView({ voted: view.voted, total: view.total, myVote: view.myVote, myVetoes: view.myVetoes, leader: view.leader, tied: view.tied }),
     organiser: organiser ? { name: firstName(organiser.name), isYou: organiser.userId === ctx.user.id } : null,
     mayPick: mayPick({ memberCount: members.length }),
     mayRegenerate: isOrganiser({ role: ctx.role, createdBy: plan.created_by ?? null, userId: ctx.user.id }),

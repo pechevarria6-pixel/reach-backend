@@ -1,13 +1,13 @@
 // ─── What a set of generated options has to be true of ──────────────────
-// The model is asked for three options, tiered by cost, and told where they
-// may be. It mostly obliges. "Mostly" is the problem: a live run came back
+// The model is asked for three different options, all within the budget,
+// and told where they may be. It mostly obliges. "Mostly" is the problem: a live run came back
 // with four trips, one destination twice, and cost lines that did not sum to
 // their own headline — so what it sends is checked rather than trusted.
 //
 // The checks are split by what can be done about them, which is the useful
 // distinction:
 //
-//   fixable — ordering and tier labels. If three good options come back in
+//   fixable — ordering. If three good options come back in
 //             the wrong order, reordering them is better than asking again
 //             and spending somebody's time to be told the same three things.
 //
@@ -15,9 +15,6 @@
 //             and is shown Aspen has not been given a choice, they have been
 //             ignored. That is worth a second attempt and then an apology.
 import type { z } from 'zod';
-
-export type Tier = 'saver' | 'on_budget' | 'stretch';
-export const TIERS: Tier[] = ['saver', 'on_budget', 'stretch'];
 
 /**
  * Only the four fields these rules read. Every one optional, because this
@@ -28,7 +25,6 @@ export interface TripLike {
   destination?: string | null;
   city?: string | null;
   total_per_person?: number | null;
-  tier?: string | null;
 }
 
 export interface ModeRule {
@@ -75,11 +71,11 @@ export interface RuleReport {
 /**
  * The options as they should be shown, and what was wrong with them.
  *
- * Ordering and tier labels are corrected here rather than reported: three
- * good options in the wrong order is not a reason to make somebody wait
- * again. Cost is the ordering, because cost is what the tier means — a run
- * that labelled its dearest option "saver" was telling the truth about the
- * price and a lie about the word.
+ * Ordering is corrected here rather than reported: three good options in
+ * the wrong order is not a reason to make somebody wait again. Cheapest
+ * first, so the list reads the same way every time. There are no price
+ * tiers (REACH-DESIGN-REFRESH-2026-12-31): three different trips, all
+ * within the budget.
  */
 export function applyRules<T extends TripLike>(trips: T[], rule: ModeRule): RuleReport & { trips: T[] } {
   const fixed: string[] = [];
@@ -95,18 +91,7 @@ export function applyRules<T extends TripLike>(trips: T[], rule: ModeRule): Rule
   const ordered = [...list].sort((a, b) => (a.total_per_person ?? 0) - (b.total_per_person ?? 0));
   if (ordered.some((t, i) => t !== list[i])) fixed.push('options were not cheapest-first');
 
-  // The tier is a name for the position, so it is assigned from the order
-  // rather than believed. Only meaningful for exactly three.
-  const relabelled = ordered.map((t, i) => {
-    const should = ordered.length === 3 ? TIERS[i] : t.tier;
-    if (should && t.tier !== should) {
-      fixed.push(`"${t.destination}" was labelled ${t.tier} at position ${i + 1}`);
-      // The caller's own trip type is preserved: this only rewrites the tier,
-      // which the caller types more narrowly than this module needs to.
-      return { ...t, tier: should };
-    }
-    return t;
-  });
+  const relabelled = ordered; // the name stays for the checks below
 
   if (rule.location) {
     const strays = relabelled.filter(t => !atLocation(t, rule.location as string));

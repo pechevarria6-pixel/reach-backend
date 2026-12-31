@@ -93,10 +93,10 @@ const FIXTURES: { name: string; state: NextState; input: NextActionInput }[] = [
     readiness: answers({ [ME]: true, [SAM]: false, [ALEX]: false }) }) },
   { name: 'the vote is open and I have not voted', state: 'vote_open', input: base({
     plan: { id: 'p1', destStyle: 'undecided', status: 'voting', hasOptions: true, itinerary: [] },
-    vote: { decided: false, myVote: null, everyoneVoted: false, mayPick: true, stillToVote: ['you', 'Sam'] } }) },
+    vote: { decided: false, myVote: null, everyoneVoted: false, mayPick: true, voted: 0, members: 2 } }) },
   { name: 'I voted, Sam has not', state: 'waiting_on_others', input: base({
     plan: { id: 'p1', destStyle: 'undecided', status: 'voting', hasOptions: true, itinerary: [] },
-    vote: { decided: false, myVote: 'Moab', everyoneVoted: false, mayPick: true, stillToVote: ['Sam'] } }) },
+    vote: { decided: false, myVote: 'Moab', everyoneVoted: false, mayPick: true, voted: 1, members: 2 } }) },
   { name: 'planned, not locked in, I organise', state: 'lock_in', input: base({ plan: { id: 'p1', status: 'planning' } }) },
   { name: 'planned, not locked in, Sam organises', state: 'waiting_on_others', input: base({
     plan: { id: 'p1', status: 'planning', createdBy: SAM }, vote: { organiser: { name: 'Sam', isYou: false } } }) },
@@ -147,7 +147,7 @@ function alone(i: NextActionInput): NextActionInput {
   return {
     ...i, memberCount: 1,
     readiness: { members: [], waitingOn: [], solo: true },
-    vote: i.vote ? { ...i.vote, organiser: null, stillToVote: [] } : i.vote,
+    vote: i.vote ? { ...i.vote, organiser: null, voted: i.vote.myVote ? 1 : 0, members: 1 } : i.vote,
     // One person's share is the whole trip, so what they have paid is what
     // is in, and what is left is theirs.
     funding: i.funding ? {
@@ -204,9 +204,12 @@ test('waiting names people, first names only, and never the reader', () => {
   const a = run(fx('I answered'));
   assert.deepEqual(a.waitingOn, ['Sam', 'Alex']);
   assert.equal(a.title, 'Waiting on Sam and Alex');
+  // A vote is anonymous: nobody is named and nobody is reminded by name.
   const v = run(fx('I voted'));
-  assert.deepEqual(v.waitingOn, ['Sam']);
-  assert.equal(v.cta?.label, 'Remind Sam');
+  assert.equal(v.waitingOn, undefined);
+  assert.equal(v.title, "You've voted");
+  assert.match(v.body ?? '', /1 of 2 have voted\. Votes are anonymous\./);
+  assert.doesNotMatch(JSON.stringify(v), /Sam/);
 });
 
 // ─── What "booked" needs ────────────────────────────────────────────────
@@ -377,7 +380,7 @@ const everyAction = () => FIXTURES.flatMap(f => [
   { name: 'a 402 on a group', solo: false, a: run({ ...fx('paid for, waiting'), outcome: { status: 402 } }) },
   { name: 'everyone voted, my pick', solo: false, a: run(base({
     plan: { id: 'p1', destStyle: 'undecided', status: 'voting', hasOptions: true, itinerary: [] },
-    vote: { decided: false, myVote: 'Moab', everyoneVoted: true, mayPick: true, stillToVote: [] } })) },
+    vote: { decided: false, myVote: 'Moab', everyoneVoted: true, mayPick: true, voted: 3, members: 3 } })) },
   { name: 'everyone answered', solo: false, a: run(base({
     plan: { id: 'p1', destStyle: 'undecided', status: 'planning', itinerary: [] } })) },
   ...EXTRA.flatMap(([name, input]) => [
@@ -568,26 +571,28 @@ test('a group admin locks in a plan somebody else set up; a member waits on them
 test('options on a set place: a member who has not voted is asked to vote', () => {
   const sams = { id: 'p1', status: 'voting', hasOptions: true, createdBy: SAM };
   const notVoted = run(base({ plan: sams,
-    vote: { decided: true, myVote: null, everyoneVoted: false, mayPick: false, stillToVote: ['you', 'Alex'], organiser: { name: 'Pat', isYou: false } } }));
+    vote: { decided: true, myVote: null, everyoneVoted: false, mayPick: false, voted: 1, members: 3, organiser: { name: 'Pat', isYou: false } } }));
   assert.equal(notVoted.state, 'vote_open');
   assert.equal(notVoted.cta?.label, 'Vote →');
   assert.equal(at(notVoted), 'vote');
   // Voted, Alex has not: the wait names Alex, not the organiser.
   const voted = run(base({ plan: sams,
-    vote: { decided: true, myVote: 'A', everyoneVoted: false, mayPick: false, stillToVote: ['Alex'], organiser: { name: 'Pat', isYou: false } } }));
+    vote: { decided: true, myVote: 'A', everyoneVoted: false, mayPick: false, voted: 2, members: 3, organiser: { name: 'Pat', isYou: false } } }));
   assert.equal(voted.state, 'waiting_on_others');
-  assert.deepEqual(voted.waitingOn, ['Alex']);
+  // Anonymous: how many are in, never who (REACH-DESIGN-REFRESH-2026-12-31).
+  assert.equal(voted.waitingOn, undefined);
+  assert.match(voted.body ?? '', /2 of 3 have voted/);
   // The organiser is asked to vote too, and is not offered Lock it in with
   // nobody's vote in.
   const organiser = run(base({ plan: { id: 'p1', status: 'voting', hasOptions: true },
-    vote: { decided: true, myVote: null, everyoneVoted: false, mayPick: true, stillToVote: ['you', 'Sam', 'Alex'], organiser: { name: 'Pat', isYou: true } } }));
+    vote: { decided: true, myVote: null, everyoneVoted: false, mayPick: true, voted: 0, members: 3, organiser: { name: 'Pat', isYou: true } } }));
   assert.equal(organiser.state, 'vote_open');
   const organiserVoted = run(base({ plan: { id: 'p1', status: 'voting', hasOptions: true },
-    vote: { decided: true, myVote: 'A', everyoneVoted: false, mayPick: true, stillToVote: ['Sam', 'Alex'], organiser: { name: 'Pat', isYou: true } } }));
+    vote: { decided: true, myVote: 'A', everyoneVoted: false, mayPick: true, voted: 1, members: 3, organiser: { name: 'Pat', isYou: true } } }));
   assert.equal(organiserVoted.state, 'waiting_on_others');
-  assert.deepEqual(organiserVoted.waitingOn, ['Sam', 'Alex']);
+  assert.equal(organiserVoted.waitingOn, undefined, 'nobody named');
   // Everyone in: the organiser locks it in, a member waits on them — both still on the Vote dot.
-  const allIn = { decided: true, myVote: 'A', everyoneVoted: true, mayPick: true, stillToVote: [] };
+  const allIn = { decided: true, myVote: 'A', everyoneVoted: true, mayPick: true, voted: 3, members: 3 };
   const lock = run(base({ plan: { id: 'p1', status: 'voting', hasOptions: true }, vote: { ...allIn, organiser: { name: 'Pat', isYou: true } } }));
   assert.equal(lock.state, 'lock_in');
   assert.equal(at(lock), 'vote');
@@ -596,7 +601,7 @@ test('options on a set place: a member who has not voted is asked to vote', () =
   assert.match(member.title, /Pat to lock it in/);
   // A vote on WHERE is still closed by its pick landing.
   const picked = run(base({ plan: { id: 'p1', destStyle: 'undecided', status: 'voting', hasOptions: true, itinerary: [] },
-    vote: { decided: true, myVote: null, everyoneVoted: false, mayPick: true, stillToVote: ['you'] } }));
+    vote: { decided: true, myVote: null, everyoneVoted: false, mayPick: true, voted: 0, members: 3 } }));
   assert.notEqual(picked.state, 'vote_open');
 });
 

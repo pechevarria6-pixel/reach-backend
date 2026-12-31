@@ -87,22 +87,35 @@ export async function GET(_: NextRequest, { params }: { params: { planId: string
   // offers, from people still in the group, once each (planTally). The raw
   // rows counted somebody who had left and a vote on an option since taken
   // off the list.
-  const { votes: tally, myVote, totalVotes } = planTally({
+  const { myVote, totalVotes } = planTally({
     plan,
     votes: (votesRes.data ?? []).map(v => ({ user_id: String(v.user_id), option: String(v.option) })),
     memberIds: participants.map(String),
     me: user.id,
   });
 
+  // Anonymous (REACH-DESIGN-REFRESH-2026-12-31, lib/vote-anon.ts): how many
+  // have voted and the caller's own vote. Never counts by option. The saved
+  // ideas' result keeps only the winner — not how it was reached.
+  const tripOptions = (plan as { trip_options?: unknown }).trip_options;
+  const shownPlan = tripOptions && typeof tripOptions === 'object' && (tripOptions as { result?: unknown }).result
+    ? { ...plan, trip_options: { ...(tripOptions as Record<string, unknown>), result: winnerOnly((tripOptions as { result: unknown }).result) } }
+    : plan;
   return NextResponse.json({
-    plan: { ...plan, participants },
+    plan: { ...shownPlan, participants },
     participants,
     members: withoutOthersEmails(membersRes.data, user.id),
     itinerary: itineraryRes.data || [],
-    votes: tally,
     myVote,
-    totalVotes,
+    votedCount: totalVotes,
   });
+}
+
+/** A vote's saved result with nothing but the winner and when. */
+function winnerOnly(r: unknown): { title: string; at: string | null } | null {
+  if (!r || typeof r !== 'object') return null;
+  const o = r as { title?: unknown; at?: unknown };
+  return typeof o.title === 'string' ? { title: o.title, at: typeof o.at === 'string' ? o.at : null } : null;
 }
 
 // PATCH /api/plans/[id] — update a plan

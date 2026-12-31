@@ -104,21 +104,18 @@ test('the plan PATCH tells patchDecides whether a vote is open', () => {
 
 // ─── "Everyone has voted", as the organiser is told it ──────────────────
 
-test('a vote on where says the pick is theirs; a vote on a set place has no pick', () => {
+test('once everyone has voted, the organiser hears the winner — never a count', () => {
   const where = everyoneVotedCopy({ undecided: true, leader: 'Porto', tied: [], vetoes: { Porto: 0 }, shown: t => t });
-  assert.equal(where, 'Most votes: Porto. The pick is yours.');
+  assert.equal(where, 'Porto won the vote.');
   const set = everyoneVotedCopy({ undecided: false, leader: 'Porto', tied: [], vetoes: {}, shown: t => t });
-  assert.doesNotMatch(set, /pick/i);
-  assert.match(set, /Most votes: Porto/);
-  const tie = everyoneVotedCopy({ undecided: true, leader: null, tied: ['A', 'B'], vetoes: {}, shown: t => t });
-  assert.match(tie, /tie between A and B/);
+  assert.equal(set, 'Porto won the vote.');
+  const tie = everyoneVotedCopy({ undecided: false, leader: null, tied: ['A', 'B'], vetoes: {}, shown: t => t });
+  assert.match(tie, /tie between A and B — your call/);
 });
 
-test('the leader\'s vetoes are said beside "Most votes", as the card says them', () => {
-  const one = everyoneVotedCopy({ undecided: true, leader: 'Porto', tied: [], vetoes: { Porto: 1 }, shown: t => t });
-  assert.match(one, /Most votes: Porto, with 1 veto against it\./);
-  const two = everyoneVotedCopy({ undecided: true, leader: 'Porto', tied: [], vetoes: { Porto: 2 }, shown: t => t });
-  assert.match(two, /2 vetoes against it/);
+test('vetoes are never counted in what the organiser is told (votes are anonymous)', () => {
+  const one = everyoneVotedCopy({ undecided: true, leader: 'Porto', tied: [], vetoes: { Porto: 2 }, shown: t => t });
+  assert.doesNotMatch(one, /veto|Most votes|\d/);
 });
 
 test('the organiser\'s notification is built from the real vetoes', () => {
@@ -146,7 +143,7 @@ function voting(over: Partial<NextActionInput> = {}): NextActionInput {
       ],
       waitingOn: ['Jo'], solo: false,
     },
-    vote: { decided: false, myVote: null, everyoneVoted: false, mayPick: true, stillToVote: ['you', 'Sam', 'Jo'], organiser: { name: 'Pat', isYou: true } },
+    vote: { decided: false, myVote: null, everyoneVoted: false, mayPick: true, voted: 0, members: 3, organiser: { name: 'Pat', isYou: true } },
     now: new Date('2026-09-25T15:00:00Z'),
     ...over,
   };
@@ -159,7 +156,7 @@ test('while the vote waits on somebody\'s answers, nobody is sent to a vote the 
   assert.equal(a.cta?.kind, 'nudge');
   assert.equal((a.cta as { nudge?: string }).nudge, 'prefs', 'Jo is reminded to answer — a vote reminder lands on a refusal');
   // Already voted: still Jo's answers being waited on, not Jo's vote.
-  const voted = getNextAction(voting({ vote: { decided: false, myVote: 'Lisbon', everyoneVoted: false, mayPick: true, stillToVote: ['Sam', 'Jo'] } }))!;
+  const voted = getNextAction(voting({ vote: { decided: false, myVote: 'Lisbon', everyoneVoted: false, mayPick: true, voted: 1, members: 3 } }))!;
   assert.equal((voted.cta as { nudge?: string }).nudge, 'prefs');
   // Once Jo has answered, the vote is open as before.
   const open = getNextAction(voting({ readiness: { members: [], waitingOn: [], solo: false } }))!;
@@ -182,7 +179,7 @@ test('a vote completed by the last one still to vote leaving is announced to the
   const n = everyoneVotedNotice({ plan, members: three.filter(m => m.userId !== 'jo'), votes, vetoes: [], actorId: 'jo' });
   assert.ok(n);
   assert.deepEqual(n.told, ['pat']);
-  assert.equal(n.note.body, 'Most votes: Porto. The pick is yours.');
+  assert.equal(n.note.body, 'Porto won the vote.');
   assert.equal(n.key, 'p1:votes');
   // A vote that is not open any more is never announced.
   assert.equal(everyoneVotedNotice({ plan: { ...plan, status: 'planning' }, members: three.filter(m => m.userId !== 'jo'), votes, vetoes: [], actorId: 'jo' }), null);

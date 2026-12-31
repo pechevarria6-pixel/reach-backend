@@ -197,7 +197,7 @@ export async function POST(req: NextRequest) {
     // stored is roughly where it should be.
     mode = 'trip',
     // Where they already know they are going, if they do. With one, all three
-    // options are that place at three budgets — somebody who has settled on
+    // options are that place, done three ways — somebody who has settled on
     // Breckenridge is choosing how to do it, not whether. Without one, three
     // different places that fit what they said they wanted.
     location = null,
@@ -779,7 +779,7 @@ export async function POST(req: NextRequest) {
     const { destination, vibe, costs, city: tripCity, country_code: tripCountry } = tripSource;
 
     // ── An away plan's lines: getting there, and a bed every night ─────
-    // Task 6a. Built here from the option's own estimates and the tier's
+    // Task 6a. Built here from the option's own estimates and the travel standard's
     // class of stay and flight timing (lib/away-lines.ts), so the days and
     // the lines arrive together and neither can be dropped for having no
     // price. A rebuild of a saved plan is told which of the two it has
@@ -1616,10 +1616,9 @@ There are no flights and no hotel. Set costs.flights.per_person to 0 and
 costs.accommodation.per_person to 0, and put the real money in activities and
 food. costs must sum to total_per_person.
 
-Price diversity, one per tier, within 10% of these figures:
-- "saver":     total_per_person about $${Math.round(effectiveBudget * 0.65)}
-- "on_budget": total_per_person about $${effectiveBudget}
-- "stretch":   total_per_person about $${Math.round(effectiveBudget * 1.15)}
+Budget: every option's total_per_person is at or under $${effectiveBudget}, and
+none below about $${Math.round(effectiveBudget * 0.6)} — three nights that each
+fit, not three price points.
 
 why_this_group is one sentence tied to their actual food, music and drink
 answers. food_scene and music_scene are one short line each and are REPLACED
@@ -1640,8 +1639,8 @@ everything below it:
 "${goal}"
 
 Read it properly. If it names a place, that place IS the destination and all
-three options are there at three budgets — "ski trip with the boys in Aspen"
-means Aspen, three ways, not Aspen and two other mountains. If it names an
+three options are there, done three different ways — "ski trip with the boys
+in Aspen" means Aspen, three ways, not Aspen and two other mountains. If it names an
 occasion, every option should be somewhere that occasion makes sense, and
 why_this_group should say so in a way ${isGroup ? 'the whole group' : 'the person who wrote it'} would
 recognise. If it names people, plan for those people.
@@ -1665,27 +1664,25 @@ LIVE MUSIC THEY GO TO: ${concertTypes.slice(0, 4).join(', ') || 'no preference'}
 DIETARY (must accommodate ALL): ${dietaryNeeds.join(', ') || 'none'}${saidBlock}${travelBlock}${groupWanted}
 ${allVetoes.length > 0 ? 'VETOES (never include): ' + allVetoes.join(', ') : ''}${weatherLine(weatherNos)}
 
-Price diversity is required. Return exactly three options, one per tier, and
-hit these totals — specific numbers, not a range, because percentages of a
-budget came back clustered at 70%, 89% and 95%, which is not a choice:
-- "saver":     total_per_person about $${Math.round(effectiveBudget * 0.65)}
-- "on_budget": total_per_person about $${effectiveBudget}
-- "stretch":   total_per_person about $${Math.round(effectiveBudget * 1.15)}
-
-Each total must land within 10% of the figure above for its tier.
+Three different trips, not three price points. Every option must fit the
+budget: total_per_person at or under $${effectiveBudget}, and none below about
+$${Math.round(effectiveBudget * 0.6)}. Never name an option by how much it costs.
+kind is two or three words for what kind of trip it is — "Mountains", "City
+and food", "Beach".
 ${nights >= 1 ? awayPromptBlock({ nights, from: `${departure} (${departureCode})` }) : ''}
 
 ${fixedPlace ? `ALL THREE OPTIONS MUST BE AT ${fixedPlace.toUpperCase()}. This is not a
 suggestion and not one of three ideas — they have chosen where they are going.
-Vary the plan, the standard of the stay and the budget. Never the destination.
+Vary the plan: what the days are built around and where in it you stay.
+Never the destination, and never above the budget.
 Every "destination" and "city" must be ${fixedPlace} or somewhere inside it.` : `UNLESS the goal above names a place — in which case all three are THAT place
 and nothing else — the three must be genuinely different places, not three
 versions of the same idea: vary the region and the type of destination, not
 just the hotel.
 
 Vary the place, never the purpose. All three have to deliver WHAT THIS TRIP IS
-FOR: if that is skiing, all three are places you can ski, at three different
-budgets. Offering one that fits and two that do not is not a choice between
+FOR: if that is skiing, all three are places you can ski, each within the
+budget. Offering one that fits and two that do not is not a choice between
 three trips, it is one trip and two changes of subject.`}
 
 Every veto is absolute: a vetoed thing must not appear in any option.
@@ -1734,7 +1731,7 @@ Return JSON only, shaped exactly like this:
 "tagline":"Ten words on why this group","vibe":"Vibe label",
 "why_this_group":"One sentence tied to their preferences",
 "food_scene":"One line, replaced","music_scene":"One line, replaced",
-"total_per_person":1850,"tier":"saver","setting":"mixed","used_suggestions":[${isGroup
+"total_per_person":1850,"kind":"Mountains","setting":"mixed","used_suggestions":[${isGroup
   ? '"Somewhere with snow for a birthday — this is a ski town"'
   : '"Somewhere your sister can see snow — this is a ski town"'}],
 "costs":{"flights":{"per_person":400,"details":"..."},
@@ -1781,8 +1778,8 @@ Return JSON only, shaped exactly like this:
       console.error('[trips generate] trimmed duplicates', { returned: parsed.length, kept: trips.length });
     }
 
-    // What came back, checked rather than trusted. Ordering and tier labels
-    // are put right here; being at the wrong place earns one more attempt,
+    // What came back, checked rather than trusted. Ordering is put right
+    // here; being at the wrong place earns one more attempt,
     // because three holidays somewhere else is not a choice, it is being
     // ignored.
     // For an evening, the place it must be is the one worked out above, so an

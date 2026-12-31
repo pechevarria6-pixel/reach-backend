@@ -146,6 +146,20 @@ export async function GET(req: NextRequest, { params }: { params: { planId: stri
   const byId = new Map((users || []).map(u => [String(u.id), u as { name?: string | null; avatar_url?: string | null }]));
   const closed = plan.status === 'cancelled' || plan.status === 'completed';
 
+  // A vote is anonymous (REACH-DESIGN-REFRESH-2026-12-31): no faces, no
+  // names, only how many are in. A grey face under a vote said who had not
+  // voted, which is half of who voted for what in a group of three.
+  if (kind.data === 'vote') {
+    const needed = memberIds.filter(id => !who.notNeeded.has(id));
+    return NextResponse.json({
+      kind: 'vote',
+      done: needed.filter(id => who.done.has(id)).length,
+      total: needed.length,
+      everyoneDone: pending.length === 0,
+      canNudge: !closed && pending.some(id => id !== ctx.user.id && !until[id]),
+    });
+  }
+
   return NextResponse.json({
     kind: kind.data,
     people: memberIds.map(id => {
@@ -193,6 +207,11 @@ export async function POST(req: NextRequest, { params }: { params: { planId: str
   const memberIds = await groupMemberIds(db, plan.group_id);
   if (!memberIds.length) return NextResponse.json({ error: 'That group has no members' }, { status: 409 });
 
+  // Votes are anonymous: nobody is reminded one by one, because choosing
+  // whom to remind would mean knowing who has not voted.
+  if (kind === 'vote' && target) {
+    return NextResponse.json({ error: 'Votes are anonymous, so reminders go to everyone still to vote.' }, { status: 400 });
+  }
   if (target === ctx.user.id) {
     return NextResponse.json({ error: "That's you — nobody needs nudging for your part." }, { status: 400 });
   }
@@ -260,7 +279,7 @@ export async function POST(req: NextRequest, { params }: { params: { planId: str
         ? `${nameOf.get(target) ?? 'They'} was nudged in the last 12 hours — you can nudge them again in ${hours(wait)}.`
         : `Everyone still to ${TODO[kind]} was nudged in the last 12 hours — you can nudge them again in ${hours(wait)}.`,
       retryAfterSeconds: wait,
-      held,
+      ...(kind === 'vote' ? {} : { held }),
     }, { status: 429, headers: { 'Retry-After': String(wait) } });
   }
   const sendTo = people.claimed.map(c => c.userId);
@@ -402,10 +421,13 @@ export async function POST(req: NextRequest, { params }: { params: { planId: str
     attempted: sendTo.length, failed: failures.length,
     // By first name, for "Nudged Sam". Held: nudged in the last 12 hours,
     // so left out of this one.
+    // A vote names nobody (anonymous): the count is all the screen says.
+    ...(kind === 'vote' ? { nudgedCount: sendTo.filter(id => reached.has(id)).length } : {
     nudged: sendTo.filter(id => reached.has(id)).map(id => ({ userId: id, name: nameOf.get(id) ?? 'Someone' })),
     held,
     // Turned reminders off for this trip ("Mute reminders for this trip"):
     // nothing went to them, and the screen says so rather than "Nudged".
     muted: sendTo.filter(id => mutedIds.has(id)).map(id => ({ userId: id, name: nameOf.get(id) ?? 'Someone' })),
+    }),
   });
 }

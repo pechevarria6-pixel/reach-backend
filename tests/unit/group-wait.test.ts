@@ -81,7 +81,10 @@ test('faces replace the name lists and the group-wide nudge buttons', () => {
   assert.doesNotMatch(app, /Nudge whoever hasn't voted/);
   assert.doesNotMatch(app, /"Nudge them"/);
   assert.match(app, /<WaitFaces planId=\{waitPlanId\} kind="prefs"[^>]*organiser=\{iOrganise\}[^>]*solo=\{isSolo\}/);
-  assert.equal((app.match(/<WaitFaces planId=\{planId\} kind="vote"/g) ?? []).length, 2, 'both vote screens');
+  // A vote shows dots, never faces: a grey face said who had not voted
+  // (REACH-DESIGN-REFRESH-2026-12-31, votes are anonymous).
+  assert.equal((app.match(/<WaitFaces planId=\{planId\} kind="vote"/g) ?? []).length, 0, 'no faces under a vote');
+  assert.ok((app.match(/<VoteDots /g) ?? []).length >= 2, 'dots on Home and the set-place vote');
   assert.equal((app.match(/<WaitFaces planId=\{planId\} kind="funding"[^>]*solo=\{participants<=1\}/g) ?? []).length, 2, 'both checkout waits');
   // The vote's standing line no longer lists names the faces already show.
   assert.doesNotMatch(app, /still to vote: \$\{namesList\(v\.stillToVote\)\}/);

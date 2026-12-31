@@ -8,9 +8,9 @@ import {
 
 const meta = { set: 'S1', foundBy: 'u1', foundAt: '2026-09-23T10:00:00Z', mode: 'trip' as const };
 const three = [
-  { id: 'x', destination: 'Lisbon', city: 'Lisbon', country_code: 'PT', total_per_person: 900, tier: 'saver' },
-  { id: 'x', destination: 'Porto', city: 'Porto', country_code: 'PT', total_per_person: 1100, tier: 'on_budget' },
-  { id: 'y', destination: 'Seville', city: 'Seville', country_code: 'ES', total_per_person: 1400, tier: 'stretch' },
+  { id: 'x', destination: 'Lisbon', city: 'Lisbon', country_code: 'PT', total_per_person: 900, kind: 'Beach' },
+  { id: 'x', destination: 'Porto', city: 'Porto', country_code: 'PT', total_per_person: 1100, kind: 'City and food' },
+  { id: 'y', destination: 'Seville', city: 'Seville', country_code: 'ES', total_per_person: 1400, kind: 'Mountains' },
 ];
 
 // ─── Who may pick ───────────────────────────────────────────────────────
@@ -67,7 +67,7 @@ test('saved ideas get the set\'s own ids, never the model\'s', () => {
 test('three ideas at one place are told apart, so a vote names exactly one', () => {
   const same = three.map(t => ({ ...t, destination: 'Aspen' }));
   const titles = ideasFrom(same, meta).options.map(o => o.title);
-  assert.deepEqual(titles, ['Aspen · saver', 'Aspen · on budget', 'Aspen · stretch']);
+  assert.deepEqual(titles, ['Aspen · Beach', 'Aspen · City and food', 'Aspen · Mountains']);
   assert.equal(new Set(titles).size, 3);
 });
 

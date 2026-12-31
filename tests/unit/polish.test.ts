@@ -102,7 +102,7 @@ test('after Lock it in, whoever booked a line elsewhere is shown Change on it, a
 // ─── (c) An idea saved before away lines, on a drive ─────────────────────
 
 const oldIdea = {
-  destination: 'Blue Ridge cabin', city: 'Blue Ridge', tier: 'on_budget', total_per_person: 900,
+  destination: 'Blue Ridge cabin', city: 'Blue Ridge', kind: 'City and food', total_per_person: 900,
   costs: { flights: { per_person: 320 }, accommodation: { per_person: 400 }, ground_transport: { per_person: 60 } },
 };
 const opts = { nights: 3, town: 'Blue Ridge', start: '2026-11-06', end: '2026-11-09', party: 4, solo: false };
@@ -121,7 +121,7 @@ test('an old idea a long way off keeps its flight', () => {
 test('a drive away puts no price on the road: the model\'s ground figure was airport shuttles', () => {
   // Asheville, a flight priced, $45 of "Airport shuttle and rideshares", 160 km from home.
   const asheville = {
-    destination: 'Asheville', city: 'Asheville', tier: 'on_budget', total_per_person: 900,
+    destination: 'Asheville', city: 'Asheville', kind: 'City and food', total_per_person: 900,
     costs: { flights: { per_person: 320 }, accommodation: { per_person: 400 }, ground_transport: { per_person: 45 } },
   };
   const lines = oldIdeaLines(asheville, { ...opts, town: 'Asheville', km: 160 });
@@ -137,7 +137,7 @@ test('a drive away puts no price on the road: the model\'s ground figure was air
 
 test('a distance nobody could measure keeps the flight the idea was saved with', () => {
   const lisbon = {
-    destination: 'Lisbon', city: 'Lisbon', tier: 'on_budget', total_per_person: 2200,
+    destination: 'Lisbon', city: 'Lisbon', kind: 'City and food', total_per_person: 2200,
     costs: { flights: { per_person: 900 }, accommodation: { per_person: 1100 } },
   };
   const unknown = oldIdeaLines(lisbon, { ...opts, town: 'Lisbon', km: null });

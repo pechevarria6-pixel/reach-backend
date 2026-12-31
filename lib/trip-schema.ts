@@ -40,7 +40,13 @@ export const TripSchema = z.object({
   food_scene: z.string(),
   music_scene: z.string(),
   total_per_person: z.number(),
-  tier: z.enum(['saver', 'on_budget', 'stretch']),
+  // What kind of trip this is, in two or three words ("Mountains", "City and
+  // food", "Beach"). Shown as the tag beside the price on the ballot. The
+  // three options are three different trips, not three price points
+  // (REACH-DESIGN-REFRESH-2026-12-31), so there is no tier: all three fit
+  // the budget. A saved option from before the refresh may still carry
+  // `tier`; it is ignored. Nullish, so a missing tag never costs a trip.
+  kind: z.preprocess(v => (typeof v === 'string' && !v.trim() ? null : v), z.string().max(40).nullish()),
   // Which member's own words this option answers, and how. Asked for only
   // when somebody actually wrote something, and nullish rather than optional
   // so a model that has nothing to say sends null instead of omitting the
@@ -89,7 +95,6 @@ export const TripAttachments = z.object({
     away: z.literal(true),
     nights: z.number(),
     estimate: z.literal(true),
-    tier: z.enum(['saver', 'on_budget', 'stretch']).nullable(),
     km: z.number().nullish(),
     transport: z.object({ kind: z.enum(['flight', 'flight_and_car', 'ground']), per_person: z.number().nullable(), label: z.string() }).passthrough(),
     lodging: z.object({ per_person: z.number().nullable(), nights: z.number(), label: z.string() }).passthrough().nullable(),
@@ -251,10 +256,10 @@ export const TRIPS_JSON_SCHEMA = {
           city: str, country_code: str,
           why_this_group: str, food_scene: str, music_scene: str,
           total_per_person: num,
-          // Price diversity is a product principle, not a suggestion: a saver
-          // option, one on budget, and a stretch. Making it an enum in the
-          // schema is what stops three near-identical mid-range trips.
-          tier: { type: 'string', enum: ['saver', 'on_budget', 'stretch'] },
+          // Two or three words for what kind of trip it is. Three different
+          // trips, not three price points: what stops three near-identical
+          // options is the prompt asking for different places or ideas.
+          kind: str,
           // Named, so that "we heard you" is a field somebody can read rather
           // than a hope. Without it, whether the model used what a person
           // wrote varied run to run: one answered a fortieth birthday in
@@ -279,7 +284,7 @@ export const TRIPS_JSON_SCHEMA = {
           },
         },
         required: ['id', 'destination', 'city', 'country_code', 'emoji', 'tagline', 'vibe',
-                   'why_this_group', 'food_scene', 'music_scene', 'total_per_person', 'tier', 'costs',
+                   'why_this_group', 'food_scene', 'music_scene', 'total_per_person', 'kind', 'costs',
                    'used_suggestions', 'setting'],
         additionalProperties: false,
       },
@@ -445,7 +450,6 @@ export function textOf(res: { content: Array<{ type: string; text?: string }> })
 // the schema asked for. Both functions below guard rather than assume.
 type TripLike = {
   destination?: string;
-  tier?: string;
   total_per_person?: number;
   costs?: Record<string, { per_person?: number } | undefined>;
 };
@@ -490,27 +494,17 @@ export function normalizeTrips<T extends TripLike>(trips: T[], samePlace = false
     if (!key) continue;
     // Two options for the same destination are usually one option returned
     // twice — unless the group has already chosen where they are going, in
-    // which case all three are meant to be the same place at three budgets.
+    // which case all three are meant to be the same place, done three ways.
     // Deduping on destination then threw away two of the three and showed
     // somebody a single "choice".
     if (!samePlace && seen.has(key)) continue;
     seen.add(key);
     distinct.push(reconcileCosts(trip));
   }
-  // Prefer one of each tier when more than three survive, so trimming never
-  // costs the price diversity the tiers exist to guarantee.
-  if (distinct.length > 3) {
-    const byTier: T[] = [];
-    for (const tier of ['saver', 'on_budget', 'stretch']) {
-      const hit = distinct.find(t => t.tier === tier);
-      if (hit) byTier.push(hit);
-    }
-    for (const t of distinct) {
-      if (byTier.length >= 3) break;
-      if (!byTier.includes(t)) byTier.push(t);
-    }
-    return byTier.slice(0, 3);
-  }
+  // Three options, in the order they came. There used to be a preference for
+  // one of each price tier here; the tiers are gone (three different trips,
+  // all within budget), so the first three distinct ones stand.
+  if (distinct.length > 3) return distinct.slice(0, 3);
   return distinct;
 }
 

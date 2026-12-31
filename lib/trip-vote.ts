@@ -58,14 +58,12 @@ export interface SavedIdeas {
   result?: { title: string; how: 'votes' | 'price'; at: string } | null;
 }
 
-const TIER_WORD: Record<string, string> = { saver: 'saver', on_budget: 'on budget', stretch: 'stretch' };
-
 /**
  * The saved form of a fresh set of ideas. Ids are the set's, not the
  * model's: the model's ids are whatever it felt like writing, and a vote or
  * a set of days has to land on exactly one option. Titles are what a vote
  * names, so two ideas at the same place — which is the point when the group
- * has already said where — are told apart by their price tier.
+ * has already said where — are told apart by what kind of trip each is.
  */
 export function ideasFrom(
   trips: Array<Record<string, unknown>>,
@@ -81,10 +79,10 @@ export function ideasFrom(
     const destination = String(t.destination ?? '').trim() || `Idea ${i + 1}`;
     let title = destination;
     if ((counts.get(destination) ?? 0) > 1) {
-      const tier = TIER_WORD[String(t.tier ?? '')];
-      title = tier ? `${destination} · ${tier}` : `${destination} · ${i + 1}`;
+      const kind = typeof t.kind === 'string' && t.kind.trim() ? t.kind.trim() : null;
+      title = kind ? `${destination} · ${kind}` : `${destination} · ${i + 1}`;
     }
-    // Still a repeat (two "saver"s at one place): number it.
+    // Still a repeat (two of one kind at one place): number it.
     if (used.has(title)) title = `${title} · ${i + 1}`;
     used.add(title);
     return { ...t, id: `${meta.set}:${i + 1}`, title, destination } as TripIdea;
@@ -449,18 +447,15 @@ export function votedMembers(p: {
  */
 export function everyoneVotedCopy(p: {
   undecided: boolean; leader: string | null; tied: string[];
-  vetoes: Record<string, number>; shown: (title: string) => string;
+  vetoes?: Record<string, number>; shown: (title: string) => string;
 }): string {
-  const next = p.undecided ? ' The pick is yours.' : '';
-  if (p.leader) {
-    const x = p.vetoes[p.leader] ?? 0;
-    const against = x > 0 ? `, with ${x} ${x === 1 ? 'veto' : 'vetoes'} against it` : '';
-    return `Most votes: ${p.shown(p.leader)}${against}.${next}`;
-  }
+  // Anonymous (REACH-DESIGN-REFRESH-2026-12-31): once everyone has voted the
+  // winner may be said — never a count, and never the vetoes against it.
+  if (p.leader) return `${p.shown(p.leader)} won the vote.`;
   if (p.tied.length) {
-    return `It's a tie between ${p.tied.map(p.shown).join(' and ')}${p.undecided ? ' — your call.' : '.'}`;
+    return `It's a tie between ${p.tied.map(p.shown).join(' and ')}${p.undecided ? '.' : ' — your call.'}`;
   }
-  return p.undecided ? 'The pick is yours.' : 'Everyone has had their say.';
+  return 'Everyone has had their say.';
 }
 
 /** The group lane's name for planTally. */
