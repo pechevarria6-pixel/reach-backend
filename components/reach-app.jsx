@@ -682,12 +682,12 @@ async function kmFromHome(from,trip){
   return typeof km==="number"&&Number.isFinite(km)?km:null;
 }
 
-/** What the days stage is told about the option, so its away lines carry the tier. */
+/** What the days stage is told about the option, so its away lines carry its estimates. */
 function tripDataFor(trip,extra={}){
   return {
     destination:trip.destination,vibe:trip.vibe,costs:trip.costs,
     city:trip.city||null,country_code:trip.country_code||null,
-    tier:trip.tier||null,total_per_person:trip.total_per_person??null,
+    total_per_person:trip.total_per_person??null,
     away:trip.away||null,
     ...extra,
   };
@@ -5964,7 +5964,7 @@ function TripQuiz({group,userLocation,departure,setPlaceOverride,saveDeparture,t
     tripType:"",accommodation:"",noWayJose:initial?.noWayText||"",
   });
   // An exact figure beats a bucket: it is the number the model plans against,
-  // and the tiers are computed from it.
+  // and every option has to fit inside it.
   const [budgetCustom,setBudgetCustom]=useState(initial?.budgetPerPerson?String(initial.budgetPerPerson):(known?.budget||""));
   const tog=(k,v)=>setAnswers(a=>({...a,[k]:a[k].includes(v)?a[k].filter(x=>x!==v):[...a[k],v]}));
   const sel=(k,v)=>setAnswers(a=>({...a,[k]:v}));
@@ -6633,8 +6633,7 @@ function TripQuiz({group,userLocation,departure,setPlaceOverride,saveDeparture,t
                       fontFamily:"var(--font-display)",fontSize:30,color:C.t1,width:"100%"}}/>
                 </div>
                 <div style={{fontSize:11.5,color:C.t3,marginTop:6,lineHeight:1.5}}>
-                  {isNight?"Dinner, drinks and tickets. We plan three nights around it — ":"Everything in: flights, stay, food, activities. We plan three options around it —"}
-                  one below, one at it, one a stretch.
+                  {isNight?"Dinner, drinks and tickets. We plan three different nights, and all three fit it.":"Everything in: flights, stay, food, activities. We plan three different trips, and all three fit it."}
                 </div>
               </div>
             )}
@@ -10649,9 +10648,6 @@ function RealTrip({trip,startDate,endDate,seats}){
     try{
       const r=await fetchWithin("/api/trips/preview",{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({city:trip.city,countryCode:trip.country_code,start:startDate,end:endDate,seats,
-          // The tier's class of stay and flight timing rank what comes back
-          // (lib/away-lines.ts flightsForTier / hotelsForTier).
-          ...(trip.tier?{tier:trip.tier}:{}),
           // How many are on the flight: none on a drive away, so no fares
           // are searched for and none shown for a trip nobody flies to.
           flying:previewFlying(trip.away,seats)})},60000,"checking prices");

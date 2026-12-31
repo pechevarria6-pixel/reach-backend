@@ -12,22 +12,19 @@
 // is still a line — "not estimated yet, priced live at Lock it in" — and the
 // total says it is incomplete rather than reading as everything.
 //
-// And the three tiers differ in how people travel and sleep, not only in
-// what they do. A saver, an on-budget and a stretch that all fly the 6am
-// one-stop and sleep in the same three-star are one trip at three prices.
-// TIER_TRAVEL is the rule, decided here rather than left to the model: the
-// options prompt is told it, the option card carries it, and the live
-// preview (app/api/trips/preview) ranks real flights and hotels by it.
+// How people travel and sleep is one standard, TRAVEL, decided here rather
+// than left to the model: the options prompt is told it, the card carries
+// its words, and the live preview (app/api/trips/preview) ranks real
+// flights and hotels by it. There used to be three price tiers (saver, on
+// budget, stretch); since REACH-DESIGN-REFRESH-2026-12-31 the three options
+// are three different trips, all within the budget.
 //
 // Everything priced here is an ESTIMATE (owner decision 9): nobody has rung
 // a hotel when the options are built. Live prices come at Lock it in, or
 // when somebody taps preview.
 import { rentalLine } from './ground.ts';
 
-export type Tier = 'saver' | 'on_budget' | 'stretch';
-export const TIERS: Tier[] = ['saver', 'on_budget', 'stretch'];
-
-export interface TierTravel {
+export interface TravelStyle {
   /** The class of stay. */
   stay: 'budget' | 'mid' | 'upscale';
   stayLabel: string;
@@ -42,30 +39,14 @@ export interface TierTravel {
   departs: [number, number] | null;
 }
 
-export const TIER_TRAVEL: Record<Tier, TierTravel> = {
-  saver: {
-    stay: 'budget', minStars: null,
-    stayLabel: 'Budget stay — a simple hotel, guesthouse or hostel room',
-    flight: 'cheapest', maxStops: null, departs: null,
-    flightLabel: 'Cheapest flights — early, late or with a stop',
-  },
-  on_budget: {
-    stay: 'mid', minStars: 3,
-    stayLabel: 'Mid-range hotel, three stars or so',
-    flight: 'daytime', maxStops: 1, departs: [7, 21],
-    flightLabel: 'Daytime flights, one stop at most',
-  },
-  stretch: {
-    stay: 'upscale', minStars: 4,
-    stayLabel: 'Upscale hotel, four stars and up',
-    flight: 'best_times', maxStops: 0, departs: [8, 19],
-    flightLabel: 'Nonstop where there is one, at sociable hours',
-  },
+/** The one way every option travels and sleeps. No star floor: a place to
+ *  stay is chosen by what fits the budget, then by price. */
+export const TRAVEL: TravelStyle = {
+  stay: 'mid', minStars: null,
+  stayLabel: 'Somewhere to stay that fits the budget',
+  flight: 'daytime', maxStops: 1, departs: [7, 21],
+  flightLabel: 'Daytime flights, one stop at most',
 };
-
-export function tierOf(v: unknown): Tier | null {
-  return v === 'saver' || v === 'on_budget' || v === 'stretch' ? v : null;
-}
 
 /** "1 night", "7 nights". */
 export function nightsWord(n: number): string {
@@ -112,9 +93,8 @@ ${stay ? `- costs.accommodation.per_person covers all ${nightsWord(nights)} for 
   named hotel. Hotels are priced live from what is actually on sale when they
   choose, and a hotel named here is one nobody has checked.
 ` : ''}
-The three tiers differ in how they travel and sleep, not only in what they do:
-${TIERS.map(t => `- "${t}": ${stay ? `${TIER_TRAVEL[t].stayLabel}; ` : ''}${TIER_TRAVEL[t].flightLabel}.`).join('\n')}
-costs.flights.details says which flights the tier means, in a few words.
+Every option travels the same way: ${stay ? `${TRAVEL.stayLabel.toLowerCase()}; ` : ''}${TRAVEL.flightLabel.toLowerCase()}.
+costs.flights.details says which flights, in a few words.
 Every figure here is shown to them as an estimate.`;
 }
 
@@ -122,7 +102,6 @@ type CostLineLike = { per_person?: number | null; details?: string | null; examp
 export interface AwayTripLike {
   destination?: string;
   city?: string | null;
-  tier?: string;
   total_per_person?: number;
   costs?: Record<string, CostLineLike>;
 }
@@ -130,7 +109,7 @@ export interface AwayTripLike {
 const priced = (c: CostLineLike) => typeof c?.per_person === 'number' && Number.isFinite(c.per_person) && c.per_person > 0;
 
 export type AwayPart = 'transport' | 'lodging';
-export interface AwayGap { destination: string; tier: string; missing: AwayPart[]; near: boolean }
+export interface AwayGap { destination: string; missing: AwayPart[]; near: boolean }
 
 /**
  * The options that left out getting there or a bed. Empty when every
@@ -147,7 +126,7 @@ export function awayGaps(trips: AwayTripLike[], nights: number, near: (t: AwayTr
     const close = near(t);
     if (!priced(close ? t.costs?.ground_transport : t.costs?.flights)) missing.push('transport');
     if (nights >= 1 && !priced(t.costs?.accommodation)) missing.push('lodging');
-    if (missing.length) gaps.push({ destination: String(t.destination ?? ''), tier: String(t.tier ?? ''), missing, near: close });
+    if (missing.length) gaps.push({ destination: String(t.destination ?? ''), missing, near: close });
   }
   return gaps;
 }
@@ -155,7 +134,7 @@ export function awayGaps(trips: AwayTripLike[], nights: number, near: (t: AwayTr
 /** The note a retry is sent with, naming exactly what was left out. */
 export function awayCorrection(gaps: AwayGap[], nights: number): string {
   if (!gaps.length) return '';
-  const lines = gaps.map(g => `- ${g.destination || 'an option'} (${g.tier || 'no tier'}): ${g.missing
+  const lines = gaps.map(g => `- ${g.destination || 'an option'}: ${g.missing
     .map(m => m === 'transport'
       ? (g.near ? 'it is a drive away and costs.ground_transport.per_person was 0' : 'costs.flights.per_person was 0')
       : `costs.accommodation.per_person was 0 for ${nightsWord(nights)}`)
@@ -171,8 +150,7 @@ export interface AwayEstimate {
   nights: number;
   /** Shown on the card as an estimate, always. */
   estimate: true;
-  tier: Tier | null;
-  travel: TierTravel | null;
+  travel: TravelStyle | null;
   /** Great-circle km from home, when both ends were placed. */
   km: number | null;
   transport: {
@@ -191,7 +169,7 @@ export interface AwayEstimate {
     per_person: number | null;
     nights: number;
     per_night: number | null;
-    stay: TierTravel['stay'] | null;
+    stay: TravelStyle['stay'] | null;
     label: string;
     /** The area to stay in, as the option suggested it. Not a booking. */
     area: string | null;
@@ -212,8 +190,7 @@ export interface AwayEstimate {
  */
 export function awayEstimate(trip: AwayTripLike, opts: { nights: number; gateway?: Gateway | null; km?: number | null }): AwayEstimate {
   const nights = Math.max(0, Math.round(opts.nights));
-  const tier = tierOf(trip.tier);
-  const travel = tier ? TIER_TRAVEL[tier] : null;
+  const travel = TRAVEL;
   const c = trip.costs ?? {};
   const km = typeof opts.km === 'number' && Number.isFinite(opts.km) ? Math.round(opts.km) : null;
   const near = isNear(km);
@@ -246,7 +223,7 @@ export function awayEstimate(trip: AwayTripLike, opts: { nights: number; gateway
   const stated = typeof trip.total_per_person === 'number' && Number.isFinite(trip.total_per_person) ? Math.round(trip.total_per_person) : 0;
   const total = Math.max(0, stated - (near ? modelFlight ?? 0 : 0));
   return {
-    away: true, nights, estimate: true, tier, travel, km,
+    away: true, nights, estimate: true, travel, km,
     transport: {
       kind: near ? 'ground' : gateway ? 'flight_and_car' : 'flight',
       per_person: near ? ground : flight,
@@ -619,10 +596,9 @@ export function rowOf(line: FixedLine) {
   };
 }
 
-// ─── Live offers, ranked by the tier ─────────────────────────────────────
-// The preview asks the providers what is on sale. A saver and a stretch
-// shown the same cheapest red-eye are not two tiers, so what comes back is
-// ranked by the tier's own rule, each offer saying whether it fits.
+// ─── Live offers, ranked by the travel standard ──────────────────────────
+// The preview asks the providers what is on sale, and ranks it by TRAVEL's
+// rule, each offer saying whether it fits.
 
 export interface FlightLeg { departs?: string | null; stops?: number | null }
 export interface FlightOffer { priceCents: number | null; out?: FlightLeg | null; back?: FlightLeg | null }
@@ -634,8 +610,7 @@ function hourOf(at: string | null | undefined): number | null {
   return m ? Number(m[1]) : null;
 }
 
-export function flightFits(o: FlightOffer, tier: Tier): boolean {
-  const rule = TIER_TRAVEL[tier];
+export function flightFits(o: FlightOffer, rule: TravelStyle = TRAVEL): boolean {
   for (const leg of [o.out, o.back]) {
     if (!leg) continue;
     if (rule.maxStops !== null && (leg.stops ?? 99) > rule.maxStops) return false;
@@ -649,9 +624,9 @@ export function flightFits(o: FlightOffer, tier: Tier): boolean {
 
 const stopsOf = (o: FlightOffer) => (o.out?.stops ?? 9) + (o.back?.stops ?? 0);
 const price = (p: number | null | undefined) => (typeof p === 'number' && Number.isFinite(p) ? p : Infinity);
-/** Legs leaving inside the tier's hours — a near miss beats a red-eye. */
-function legsInHours(o: FlightOffer, tier: Tier): number {
-  const w = TIER_TRAVEL[tier].departs;
+/** Legs leaving inside the standard's hours — a near miss beats a red-eye. */
+function legsInHours(o: FlightOffer, rule: TravelStyle): number {
+  const w = rule.departs;
   if (!w) return 0;
   return [o.out, o.back].filter(l => {
     const h = hourOf(l?.departs);
@@ -659,32 +634,30 @@ function legsInHours(o: FlightOffer, tier: Tier): number {
   }).length;
 }
 
-/**
- * The offers, those that fit the tier first; then, past a saver, fewest
- * stops and the most legs at sociable hours; then price.
- */
-export function flightsForTier<O extends FlightOffer>(offers: O[], tier: Tier, limit = 3): Array<O & { fitsTier: boolean }> {
+/** The offers that fit first; then fewest stops and the most legs at
+ *  sociable hours; then price. */
+export function flightsThatFit<O extends FlightOffer>(offers: O[], limit = 3, rule: TravelStyle = TRAVEL): Array<O & { fits: boolean }> {
   return [...(offers ?? [])]
-    .map(o => ({ ...o, fitsTier: flightFits(o, tier) }))
-    .sort((a, b) => Number(b.fitsTier) - Number(a.fitsTier)
-      || (tier === 'saver' ? 0 : stopsOf(a) - stopsOf(b))
-      || (tier === 'saver' ? 0 : legsInHours(b, tier) - legsInHours(a, tier))
+    .map(o => ({ ...o, fits: flightFits(o, rule) }))
+    .sort((a, b) => Number(b.fits) - Number(a.fits)
+      || stopsOf(a) - stopsOf(b)
+      || legsInHours(b, rule) - legsInHours(a, rule)
       || price(a.priceCents) - price(b.priceCents))
     .slice(0, limit);
 }
 
 export interface HotelOffer { priceCents: number | null; stars?: number | null }
 
-export function hotelFits(h: HotelOffer, tier: Tier): boolean {
-  const min = TIER_TRAVEL[tier].minStars;
+export function hotelFits(h: HotelOffer, rule: TravelStyle = TRAVEL): boolean {
+  const min = rule.minStars;
   if (min === null) return true;
   return typeof h.stars === 'number' && h.stars >= min;
 }
 
-/** The hotels, those of the tier's class first, then by price. */
-export function hotelsForTier<H extends HotelOffer>(hotels: H[], tier: Tier, limit = 3): Array<H & { fitsTier: boolean }> {
+/** The hotels that fit first, then by price. */
+export function hotelsThatFit<H extends HotelOffer>(hotels: H[], limit = 3, rule: TravelStyle = TRAVEL): Array<H & { fits: boolean }> {
   return [...(hotels ?? [])]
-    .map(h => ({ ...h, fitsTier: hotelFits(h, tier) }))
-    .sort((a, b) => Number(b.fitsTier) - Number(a.fitsTier) || price(a.priceCents) - price(b.priceCents))
+    .map(h => ({ ...h, fits: hotelFits(h, rule) }))
+    .sort((a, b) => Number(b.fits) - Number(a.fits) || price(a.priceCents) - price(b.priceCents))
     .slice(0, limit);
 }

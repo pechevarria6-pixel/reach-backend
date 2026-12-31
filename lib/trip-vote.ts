@@ -58,14 +58,12 @@ export interface SavedIdeas {
   result?: { title: string; how: 'votes' | 'price'; at: string } | null;
 }
 
-const TIER_WORD: Record<string, string> = { saver: 'saver', on_budget: 'on budget', stretch: 'stretch' };
-
 /**
  * The saved form of a fresh set of ideas. Ids are the set's, not the
  * model's: the model's ids are whatever it felt like writing, and a vote or
  * a set of days has to land on exactly one option. Titles are what a vote
  * names, so two ideas at the same place — which is the point when the group
- * has already said where — are told apart by their price tier.
+ * has already said where — are told apart by what kind of trip each is.
  */
 export function ideasFrom(
   trips: Array<Record<string, unknown>>,
@@ -81,10 +79,10 @@ export function ideasFrom(
     const destination = String(t.destination ?? '').trim() || `Idea ${i + 1}`;
     let title = destination;
     if ((counts.get(destination) ?? 0) > 1) {
-      const tier = TIER_WORD[String(t.tier ?? '')];
-      title = tier ? `${destination} · ${tier}` : `${destination} · ${i + 1}`;
+      const kind = typeof t.kind === 'string' && t.kind.trim() ? t.kind.trim() : null;
+      title = kind ? `${destination} · ${kind}` : `${destination} · ${i + 1}`;
     }
-    // Still a repeat (two "saver"s at one place): number it.
+    // Still a repeat (two of one kind at one place): number it.
     if (used.has(title)) title = `${title} · ${i + 1}`;
     used.add(title);
     return { ...t, id: `${meta.set}:${i + 1}`, title, destination } as TripIdea;
