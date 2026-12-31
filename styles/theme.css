@@ -65,6 +65,10 @@
   }
 }
 
+/* The page ground, resolved at the root so a page that reuses the name
+   --bg for its own cards can still reach the real ground. */
+:root { --page: var(--bg); }
+
 /* Shape. */
 :root {
   --radius-card: 24px;

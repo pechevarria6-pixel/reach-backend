@@ -8,24 +8,27 @@
 // was a third value again. One import now, so a change lands everywhere.
 
 export const BRAND = {
+  // Midnight (REACH-DESIGN-REFRESH-2026-12-31; the values in styles/theme.css).
+  // For what renders where the stylesheet cannot reach: emails and the
+  // loading state.
   /** The surround outside the app frame. */
-  page: '#1F080F',
-  /** The app's own surface — the maroon sampled from REF6. */
-  bg: '#2C0E18',
-  /** The wordmark gold, sampled from REF6. */
-  accent: '#C3A342',
-  /** Gradient foot for raised buttons. */
-  accentDeep: '#A8892F',
-  /** Text on gold or orange. White on the orange is 3.34:1 and fails. */
-  onAccent: '#2A1D06',
+  page: '#0F1B36',
+  /** The app's own surface. */
+  bg: '#0F1B36',
+  /** Gold. */
+  accent: '#E3B755',
+  /** Gradient foot for raised buttons (now flat: the same gold). */
+  accentDeep: '#E3B755',
+  /** Text on gold: 9.1:1. */
+  onAccent: '#0F1B36',
   /** Raised surfaces. */
-  s1: '#36121B',
-  s2: '#3F1619',
-  border: '#5A2430',
-  /** Primary and muted text on maroon. Both clear 4.5:1 on bg. */
-  t1: '#FEF7D9',
-  t2: '#CFC182',
-  t3: '#B89A6A',
+  s1: '#1A2A4F',
+  s2: '#1A2A4F',
+  border: '#2B3F70',
+  /** Primary and muted text on the ground. Both clear 4.5:1. */
+  t1: '#FBF3DC',
+  t2: '#B3BEDA',
+  t3: '#B3BEDA',
 } as const;
 
 /** The surround outside the app frame, one value per theme.
