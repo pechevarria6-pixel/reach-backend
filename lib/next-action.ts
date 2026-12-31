@@ -225,10 +225,11 @@ export interface VoteView {
   myVote?: string | null;
   everyoneVoted?: boolean | null;
   mayPick?: boolean | null;
-  /** 'you' for the reader, first names for everyone else. */
-  stillToVote?: string[] | null;
+  /** How many have voted, of how many. Votes are anonymous: no names. */
+  voted?: number | null;
+  members?: number | null;
   organiser?: { name: string; isYou: boolean } | null;
-  /** The options level at the top when two or more are; empty otherwise. */
+  /** Once everyone has voted on a set place: the options level at the top. */
   tied?: string[] | null;
 }
 
@@ -473,10 +474,12 @@ export function getNextAction(input: NextActionInput): NextAction | null {
           cta: { label: 'Vote →', ...nav('planDetail', 'vote') }, chip: 'Voting' });
       }
       if (!v.everyoneVoted) {
-        const still = (v.stillToVote ?? []).filter(n => n !== 'you');
-        const w = waitOn(still, `Waiting on ${list(still)}`, `You've voted. The vote on ${called(plan)} is still open.`,
-          remind(still, 'vote'));
-        if (w) return w;
+        // Anonymous: how many are in, never who.
+        const of = typeof v.voted === 'number' && typeof v.members === 'number' && v.members > 0
+          ? `${v.voted} of ${v.members} have voted. ` : '';
+        return say({ state: 'waiting_on_others', title: "You've voted",
+          body: `${of}Votes are anonymous. The group only sees the winning trip.`,
+          cta: { label: 'See your vote →', ...nav('planDetail', 'vote') }, chip: 'Voting' });
       }
       // A tie on a set place is the organiser's to settle, on the vote tab
       // ("Go with X" keeps X and locks the plan in with it). Offering "Lock
@@ -492,7 +495,7 @@ export function getNextAction(input: NextActionInput): NextAction | null {
         }
         const who = organiserName ?? 'the organiser';
         const w = waitOn([who], `Waiting on ${who} to settle the tie`,
-          `Everyone has voted, and ${list(tied)} are level.`, { label: 'See the votes →', ...nav('planDetail', 'vote') });
+          `Everyone has voted, and ${list(tied)} are level.`, { label: 'Open the vote →', ...nav('planDetail', 'vote') });
         if (w) return w;
       }
       // A vote on WHERE ends in a pick. A vote on a set place has no pick of

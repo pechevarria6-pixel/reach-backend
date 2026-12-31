@@ -449,18 +449,15 @@ export function votedMembers(p: {
  */
 export function everyoneVotedCopy(p: {
   undecided: boolean; leader: string | null; tied: string[];
-  vetoes: Record<string, number>; shown: (title: string) => string;
+  vetoes?: Record<string, number>; shown: (title: string) => string;
 }): string {
-  const next = p.undecided ? ' The pick is yours.' : '';
-  if (p.leader) {
-    const x = p.vetoes[p.leader] ?? 0;
-    const against = x > 0 ? `, with ${x} ${x === 1 ? 'veto' : 'vetoes'} against it` : '';
-    return `Most votes: ${p.shown(p.leader)}${against}.${next}`;
-  }
+  // Anonymous (REACH-DESIGN-REFRESH-2026-12-31): once everyone has voted the
+  // winner may be said — never a count, and never the vetoes against it.
+  if (p.leader) return `${p.shown(p.leader)} won the vote.`;
   if (p.tied.length) {
-    return `It's a tie between ${p.tied.map(p.shown).join(' and ')}${p.undecided ? ' — your call.' : '.'}`;
+    return `It's a tie between ${p.tied.map(p.shown).join(' and ')}${p.undecided ? '.' : ' — your call.'}`;
   }
-  return p.undecided ? 'The pick is yours.' : 'Everyone has had their say.';
+  return 'Everyone has had their say.';
 }
 
 /** The group lane's name for planTally. */

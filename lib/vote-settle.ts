@@ -87,14 +87,15 @@ export async function settleVote(
     const names = outcome.titles.map(t => shownTitle(ideas.options, t)).join(' and ');
     await notifyUsers(db, members.map(m => m.userId), {
       kind: 'vote_open', title: "It's a tie — vote again",
-      body: `${names} are level. One more vote, open for 24 hours. If it's still a tie, the cheaper one wins.`,
+      body: `One more vote, between ${names}, open for 24 hours. If it's still level, the cheaper one wins.`,
       url, planId,
     }, opts.send);
     return 'runoff';
   }
   await notifyUsers(db, told, {
     kind: 'trip_picked', title: `${wrote.title} it is`,
-    body: outcome.how === 'price' ? 'The vote was a tie, so the cheaper one wins.' : 'It won the vote. Open the trip to see the plan.',
+    // The same words however it was settled: how close it was is not shown.
+    body: 'The group has chosen. Open the trip to see the plan.',
     url, planId,
   }, opts.send);
   if (opts.dress) await opts.dress(wrote).catch(e => console.error('[vote-settle] no photo or pin yet', { planId, error: e instanceof Error ? e.message : e }));

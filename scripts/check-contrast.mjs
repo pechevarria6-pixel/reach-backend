@@ -13,18 +13,36 @@ import fs from 'node:fs';
 const FILE = 'components/reach-app.jsx';
 const src = fs.readFileSync(FILE, 'utf8');
 
-// ── Pull the two palettes straight out of the file, so this can never drift
-// from what ships.
-function paletteAfter(label) {
+// ── Pull the two palettes straight out of the files, so this can never drift
+// from what ships. Since the 2026-12-31 refresh the hexes live once, in
+// styles/theme.css; PALETTE's aliases are var(--x) links to them.
+const css = fs.readFileSync('styles/theme.css', 'utf8');
+function cssTokens(selector) {
+  const at = css.indexOf(selector);
+  if (at < 0) throw new Error(`${selector} not found in styles/theme.css`);
+  const block = css.slice(css.indexOf('{', at), css.indexOf('}', at));
+  const out = {};
+  for (const m of block.matchAll(/--([\w-]+)\s*:\s*(#[0-9A-Fa-f]{3,8})/g)) out[m[1]] = m[2];
+  return out;
+}
+const CSS_TOKENS = { light: cssTokens(':root[data-theme="light"]'), dark: cssTokens(':root[data-theme="dark"]') };
+function paletteAfter(label, theme) {
   const at = src.indexOf(label);
   if (at < 0) throw new Error(`palette ${label} not found in ${FILE}`);
   const out = {};
   // Read forward to the closing brace of this palette block.
   const chunk = src.slice(at, src.indexOf('\n  }', at));
-  for (const m of chunk.matchAll(/(\w+)\s*:\s*"(#[0-9A-Fa-f]{3,8})"/g)) out[m[1]] = m[2];
+  for (const m of chunk.matchAll(/(\w+)\s*:\s*"(#[0-9A-Fa-f]{3,8}|var\(--[\w-]+\))"/g)) {
+    const v = m[2].startsWith('var(') ? CSS_TOKENS[theme][m[2].slice(6, -1)] : m[2];
+    if (v) out[m[1]] = v;
+  }
   return out;
 }
-const THEMES = { light: paletteAfter('light: {'), dark: paletteAfter('dark: {') };
+const THEMES = { light: paletteAfter('light: {', 'light'), dark: paletteAfter('dark: {', 'dark') };
+if (Object.keys(THEMES.light).length < 15 || Object.keys(THEMES.dark).length < 15) {
+  console.log('  ✗ could not read the palettes — check:contrast would pass on nothing');
+  process.exit(1);
+}
 
 const toRgb = (hex) => {
   let h = hex.slice(1);

@@ -33,23 +33,31 @@ export const BRAND = {
  *  app's own CSS variables — these two have to live somewhere the server can
  *  read. Everything inside the frame themes itself from the token block in
  *  reach-app.jsx. */
-export const SHELL = { light: '#DFE5E0', dark: '#1F080F' } as const;
+export const SHELL = { light: '#FBF5E6', dark: '#0F1B36' } as const;
 
 /** The app surface behind the frame, per theme. Used for the browser chrome. */
-export const SURFACE = { light: '#EBEFEC', dark: '#2C0E18' } as const;
+export const SURFACE = { light: '#FBF5E6', dark: '#0F1B36' } as const;
 
 /** The key the app stores the viewer's theme choice under. Shared so the
  *  no-flash script in the shell and the toggle in the app cannot drift. */
 export const THEME_KEY = 'reach-theme';
 
 /**
- * The theme with nothing stored. Maroon and gold is the brand (REF6); light
- * is the alternative. The app said so, but the shell around it stamped
- * nothing, so the front door, sign-up, onboarding and invites all fell back
- * to cream and a new account went cream, cream, maroon (2026-11-06). The
- * pre-paint script in app/layout.tsx stamps this, so every page agrees.
+ * The theme with nothing stored: follow the device (prefers-color-scheme),
+ * per REACH-DESIGN-REFRESH-2026-12-31. A stored 'light' or 'dark' is the
+ * person's own choice in Profile and wins over the device.
  */
-export const DEFAULT_THEME: 'dark' | 'light' = 'dark';
+export type ThemeChoice = 'system' | 'light' | 'dark';
+export const THEME_CHOICES: readonly ThemeChoice[] = ['system', 'light', 'dark'];
+export const DEFAULT_THEME: ThemeChoice = 'system';
+
+/** The pre-paint script: stamps data-theme before the first frame, so there
+ *  is no flash. Kept here, as a string, so a unit test can run it. */
+export const THEME_SCRIPT =
+  `(function(){var t='light';try{var s=localStorage.getItem('${THEME_KEY}');` +
+  `if(s==='dark'||s==='light')t=s;` +
+  `else if(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)t='dark';` +
+  `}catch(e){}document.documentElement.setAttribute('data-theme',t);})();`;
 
 /** Inline button style for HTML emails, where classes are unreliable. */
 export const emailButtonStyle =

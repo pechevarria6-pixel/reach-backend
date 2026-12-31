@@ -9,7 +9,7 @@ import { lineWhen, labelWithClock, whenSaid } from "@/lib/line-when";
 import { planSections, daysAway, today, countdown, groupSchedule, byName, monthGrid, monthLabel, monthOf, addMonths, weekBars, nextAfter, tripTiming, isLive, dayWhere } from "@/lib/calendar";
 // The two page colours the browser chrome is tinted with, shared with the
 // shell so the toggle and the no-flash script cannot disagree.
-import { SURFACE, DEFAULT_THEME } from "@/lib/brand";
+import { SURFACE, DEFAULT_THEME, THEME_CHOICES } from "@/lib/brand";
 import { ownPhoto } from "@/lib/avatar";
 // Pilot instrumentation (REACH-PILOT-GATE-2026-11-08 A7): the organiser's
 // post-trip debrief and "When did you last see this group in person?".
@@ -102,83 +102,73 @@ const C = Object.fromEntries(
 );
 
 const PALETTE = {
-  // ── Light — off-white and deep green, sampled from REF4. ───────────────
-  // Ground #EBEFEC, cards #E4EAE6, ink #142119, the green #2B583B. The muted
-  // green was sampled at #617A6C and measured 4.01:1 on the ground — under
-  // the body-text bar — so it is deepened to #576E61, which clears it at
-  // 4.75:1 without touching the brand green.
+  // REACH-DESIGN-REFRESH-2026-12-31: the colours are written once, as the
+  // Midnight/Daybreak custom properties in styles/theme.css. The names below
+  // are the app's long-standing aliases for them, so the ~1,000 call sites
+  // re-skin without each knowing the theme. Only the status colours and the
+  // effects that are not in the directive's table carry values here.
+  // scripts/check-contrast.mjs resolves the var() links against theme.css.
+  // ── Daybreak (light) ────────────────────────────────────────────────────
   light: {
-    page: "#DFE5E0",
-    bg: "#EBEFEC", s1: "#F4F7F5", s2: "#E4EAE6", s3: "#DAE2DC",
-    border: "#D8DED4", borderLight: "#C3CCC5",
-
-    // Orange stays the action colour in both themes; as TEXT on the pale
-    // ground it is only 3.2:1, so the green carries text and links.
-    accent: "#EC6032", accentDeep: "#D24E24", accentHover: "#F2764D",
-    accentDim: "rgba(236,96,50,0.12)", accentBorder: "rgba(236,96,50,0.30)",
-    accentText: "#2B583B",
-    onAccent: "#2A1D06", onGreen: "#FFFFFF",
-
+    page: "var(--bg)", bg: "var(--bg)",
+    s1: "var(--surface)", s2: "var(--surface)", s3: "var(--surface-selected)",
+    border: "var(--line)", borderLight: "var(--line-strong)",
+    // The action colour. Gold in Midnight, navy in Daybreak (gold fails as a
+    // fill on the light ground). Decorative gold is var(--accent) directly.
+    accent: "var(--primary)", accentDeep: "var(--primary)",
+    accentHover: "color-mix(in srgb, var(--primary) 88%, var(--bg))",
+    accentDim: "color-mix(in srgb, var(--accent-ink) 14%, transparent)",
+    accentBorder: "color-mix(in srgb, var(--accent-ink) 40%, transparent)",
+    accentText: "var(--accent-ink)",
+    onAccent: "var(--on-primary)",
+    t1: "var(--ink)", t2: "var(--ink-muted)", t3: "var(--ink-muted)", t4: "var(--ink-muted)",
+    navBg: "var(--chrome)",
+    edgeHi: "transparent", grain: "none",
+    onGreen: "#FFFFFF",
     green: "#2F7D43", greenDim: "rgba(47,125,67,0.12)",
     amber: "#6F4B00", amberDim: "rgba(111,75,0,0.12)",
-    red: "#C0392B", redDim: "rgba(192,57,43,0.10)",
+    red: "#B3261E", redDim: "rgba(179,38,30,0.10)",
     blue: "#1E62C4", blueDim: "rgba(30,98,196,0.10)",
-
-    t1: "#142119", t2: "#576E61", t3: "#5E766A", t4: "#6E8577",
-
-    navBg: "rgba(235,239,236,0.94)",
-    overlay: "rgba(20,33,25,0.45)",
-    cardShadow: "0 2px 8px rgba(30,50,38,0.07)",
-    cardShadowHover: "0 10px 28px rgba(30,50,38,0.14)",
-    accentGlow: "0 4px 16px rgba(236,96,50,0.22)",
-    accentGlowHover: "0 8px 24px rgba(236,96,50,0.30)",
-    focusRing: "rgba(236,96,50,0.28)",
-    grain: "url('data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%22140%22%20height=%22140%22%3E%3Cfilter%20id=%22n%22%3E%3CfeTurbulence%20type=%22fractalNoise%22%20baseFrequency=%22.85%22%20numOctaves=%222%22/%3E%3CfeColorMatrix%20type=%22saturate%22%20values=%220%22/%3E%3C/filter%3E%3Crect%20width=%22140%22%20height=%22140%22%20filter=%22url(%23n)%22%20opacity=%22.16%22/%3E%3C/svg%3E')",
-    edgeHi: "rgba(255,255,255,0.75)",
-    frameShadow: "0 60px 140px rgba(30,50,38,0.24)",
-    frameGlow: "rgba(236,96,50,0.10)",
+    overlay: "rgba(20,33,61,0.45)",
+    cardShadow: "0 1px 2px rgba(20,33,61,0.06), 0 4px 14px rgba(20,33,61,0.06)",
+    cardShadowHover: "0 10px 28px rgba(20,33,61,0.12)",
+    accentGlow: "none", accentGlowHover: "0 6px 18px rgba(20,33,61,0.18)",
+    focusRing: "rgba(138,100,16,0.35)",
+    frameShadow: "0 60px 140px rgba(20,33,61,0.20)",
+    frameGlow: "rgba(233,163,32,0.10)",
   },
 
-  // ── Dark — maroon and gold, sampled from REF6. The default. ────────────
-  // Every value here was read off the reference screens rather than guessed:
-  // the ground is #2C0E18, cards #3F1619, the wordmark gold #C3A342, headings
-  // cream #FEF7D9 and the accent word orange #EC6032.
+  // ── Midnight (dark) ─────────────────────────────────────────────────────
   dark: {
-    page: "#1F080F",
-    bg: "#2C0E18", s1: "#36121B", s2: "#3F1619", s3: "#4A1B20",
-    border: "#5A2430", borderLight: "#6B2C39",
-
-    // Gold stays the fill in both themes; on maroon it is also readable as
-    // text at 7.3:1, so accentText is the same value here.
-    accent: "#C3A342", accentDeep: "#A8892F", accentHover: "#D8BC63",
-    accentDim: "rgba(195,163,66,0.14)", accentBorder: "rgba(195,163,66,0.32)",
-    accentText: "#C3A342",
-    // The orange from REF6, used for the one accent word and for primary
-    // actions. White on it is 3.34:1, so anything sitting ON it uses ink.
-    onAccent: "#2A1D06", onGreen: "#0C2A17",
-
-    green: "#7FB58A", greenDim: "rgba(127,181,138,0.12)",
-    amber: "#E8A33D", amberDim: "rgba(232,163,61,0.12)",
-    red: "#E85D5D", redDim: "rgba(232,93,93,0.12)",
-    blue: "#7FA8D9", blueDim: "rgba(127,168,217,0.12)",
-
-    t1: "#FEF7D9", t2: "#CFC182", t3: "#B89A6A", t4: "#9C815A",
-
-    navBg: "rgba(44,14,24,0.95)",
-    overlay: "rgba(20,5,10,0.78)",
-    cardShadow: "0 2px 10px rgba(0,0,0,0.35)",
-    cardShadowHover: "0 8px 30px rgba(0,0,0,0.45)",
-    accentGlow: "0 4px 20px rgba(195,163,66,0.22)",
-    accentGlowHover: "0 6px 24px rgba(195,163,66,0.32)",
-    focusRing: "rgba(236,96,50,0.35)",
-    grain: "url('data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%22140%22%20height=%22140%22%3E%3Cfilter%20id=%22n%22%3E%3CfeTurbulence%20type=%22fractalNoise%22%20baseFrequency=%22.85%22%20numOctaves=%222%22/%3E%3CfeColorMatrix%20type=%22saturate%22%20values=%220%22/%3E%3C/filter%3E%3Crect%20width=%22140%22%20height=%22140%22%20filter=%22url(%23n)%22%20opacity=%22.18%22/%3E%3C/svg%3E')",
-    edgeHi: "rgba(255,255,255,0.10)",
-    frameShadow: "0 80px 200px rgba(0,0,0,.95)",
-    frameGlow: "rgba(195,163,66,0.10)",
+    page: "var(--bg)", bg: "var(--bg)",
+    s1: "var(--surface)", s2: "var(--surface)", s3: "var(--surface-selected)",
+    border: "var(--line)", borderLight: "var(--line-strong)",
+    // The action colour. Gold in Midnight, navy in Daybreak (gold fails as a
+    // fill on the light ground). Decorative gold is var(--accent) directly.
+    accent: "var(--primary)", accentDeep: "var(--primary)",
+    accentHover: "color-mix(in srgb, var(--primary) 88%, var(--bg))",
+    accentDim: "color-mix(in srgb, var(--accent-ink) 14%, transparent)",
+    accentBorder: "color-mix(in srgb, var(--accent-ink) 40%, transparent)",
+    accentText: "var(--accent-ink)",
+    onAccent: "var(--on-primary)",
+    t1: "var(--ink)", t2: "var(--ink-muted)", t3: "var(--ink-muted)", t4: "var(--ink-muted)",
+    navBg: "var(--chrome)",
+    edgeHi: "transparent", grain: "none",
+    onGreen: "#0C2A17",
+    green: "#7FC79A", greenDim: "rgba(127,199,154,0.14)",
+    amber: "#E8B04D", amberDim: "rgba(232,176,77,0.14)",
+    red: "#F08A8A", redDim: "rgba(240,138,138,0.14)",
+    blue: "#8DB4E8", blueDim: "rgba(141,180,232,0.14)",
+    overlay: "rgba(6,12,28,0.72)",
+    cardShadow: "0 2px 10px rgba(0,0,0,0.25)",
+    cardShadowHover: "0 8px 26px rgba(0,0,0,0.35)",
+    accentGlow: "none", accentGlowHover: "0 6px 20px rgba(227,183,85,0.22)",
+    focusRing: "rgba(227,183,85,0.40)",
+    frameShadow: "0 80px 200px rgba(0,0,0,.8)",
+    frameGlow: "rgba(227,183,85,0.08)",
   },
 };
 
-const THEMES = Object.keys(PALETTE);
 
 // The type scale, in rem so it follows the reader's own text size. Discover
 // measured fourteen sizes, half of them half-pixels, all fixed in px — so a
@@ -197,6 +187,12 @@ const T = {
 // starting point. DEFAULT_THEME lives in lib/brand.ts so the shell agrees.
 // Must match the key the no-flash script in app/layout.tsx reads.
 const THEME_KEY = "reach-theme";
+// The three theme choices, in Profile's order.
+const THEME_OPTIONS = [
+  { v: "system", label: "Match device" },
+  { v: "light", label: "Light" },
+  { v: "dark", label: "Dark" },
+];
 
 // One of these opens Home each day, the accent word carrying the colour.
 // Each asks about a person, not a feature: the app exists to get somebody in
@@ -255,7 +251,7 @@ button{min-height:44px;}
 .sb-logo{font-family:var(--font-display);font-size:22px;color:${C.accentText};letter-spacing:-.01em;line-height:1;}
 /* The white circle holding the reaching hands, exactly as REF6 has it. White
    in both themes: it is the logo's own ground, not a surface. */
-.sb-mark{width:40px;height:40px;border-radius:50%;background:var(--logo-circle);border:1px solid ${C.border};display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden;}
+.sb-mark{width:40px;height:40px;border-radius:50%;background:var(--surface);border:1px solid ${C.border};display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden;}
 .sb-mark img{width:70%;height:auto;display:block;}
 .sb-left{display:flex;align-items:center;gap:10px;}
 .sb-right{display:flex;align-items:center;gap:4px;}
@@ -16005,7 +16001,7 @@ function TripMap({groups,push,toast}){
   );
 }
 
-function ProfileScreen({toast,user,onSignOut,theme,chooseTheme,push,onIdentityChange,openSection,groups}){
+function ProfileScreen({toast,user,onSignOut,theme,themeChoice,chooseTheme,push,onIdentityChange,openSection,groups}){
   // Openable at a section, so something that needs a detail can send somebody
   // to the exact page that takes it rather than to a menu with seven rows on
   // it. Checkout uses this: "we need the name the room is under" is a real
@@ -16679,24 +16675,23 @@ function ProfileScreen({toast,user,onSignOut,theme,chooseTheme,push,onIdentityCh
         right={<Ic.ChevR/>} onClick={()=>setSection("payment")}/>
 
       <div style={{padding:"16px 20px 6px"}}><span className="sl">Appearance</span></div>
-      <div style={{margin:"0 20px 16px",background:C.s1,border:`1px solid ${C.border}`,borderRadius:16,padding:14}}>
-        <div style={{display:"flex",gap:8}}>
-          {[{v:"light",icon:"☀️",label:"Light"},{v:"dark",icon:"🌙",label:"Dark"}].map(o=>{
-            const on=theme===o.v;
+      {/* One control, three choices. The wording is an open question for the
+          owner (REACH-DESIGN-REFRESH-2026-12-31); until answered: Match
+          device, Light, Dark. */}
+      <div style={{margin:"0 20px 16px"}}>
+        <div role="radiogroup" aria-label="Theme" className="seg3">
+          {THEME_OPTIONS.map(o=>{
+            const on=themeChoice===o.v;
             return(
-              <button key={o.v} onClick={()=>chooseTheme&&chooseTheme(o.v)} aria-pressed={on}
-                style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",gap:8,
-                  padding:"12px 10px",borderRadius:12,cursor:"pointer",
-                  border:`2px solid ${on?C.accentText:C.border}`,
-                  background:on?C.accentDim:C.s2,
-                  color:on?C.accentText:C.t2,fontSize:13,fontWeight:600,transition:"all .15s"}}>
-                <span style={{fontSize:15}}>{o.icon}</span>{o.label}
+              <button key={o.v} type="button" role="radio" aria-checked={on}
+                className={`seg3-b${on?" on":""}`} onClick={()=>chooseTheme&&chooseTheme(o.v)}>
+                {o.label}
               </button>
             );
           })}
         </div>
-        <div style={{fontSize:11,color:C.t3,marginTop:10,lineHeight:1.5}}>
-          Saved on this device. It applies the moment you choose it.
+        <div style={{fontSize:13,color:C.t2,marginTop:8,lineHeight:1.5}}>
+          {themeChoice==="system"?"Follows your device's light or dark setting.":"Saved on this device."}
         </div>
       </div>
 
@@ -16731,26 +16726,37 @@ export default function ReachApp({realUser,onSignOut}={}){
   // Light is the default. The shell has already stamped a stored choice onto
   // <html> before first paint, so what is on screen is correct from the start;
   // this only catches React's own copy up to it.
-  const [theme,setTheme]=useState(DEFAULT_THEME);
+  // Three choices (REACH-DESIGN-REFRESH-2026-12-31): Match device, Light,
+  // Dark. `themeChoice` is what the person picked; `theme` is what is showing.
+  // Nothing stored means the device decides, and follows it if it changes.
+  const [themeChoice,setThemeChoice]=useState(DEFAULT_THEME);
+  const [deviceDark,setDeviceDark]=useState(()=>typeof document!=="undefined"&&document.documentElement.getAttribute("data-theme")==="dark");
   useEffect(()=>{
     try{
       const saved=localStorage.getItem(THEME_KEY);
-      if(THEMES.includes(saved))setTheme(saved);
+      if(THEME_CHOICES.includes(saved))setThemeChoice(saved);
     }catch(e){}
+    if(typeof window==="undefined"||!window.matchMedia)return;
+    const mq=window.matchMedia("(prefers-color-scheme: dark)");
+    setDeviceDark(mq.matches);
+    const on=e=>setDeviceDark(e.matches);
+    mq.addEventListener?.("change",on);
+    return()=>mq.removeEventListener?.("change",on);
   },[]);
+  const theme=themeChoice==="system"?(deviceDark?"dark":"light"):themeChoice;
   useEffect(()=>{
     if(typeof document!=="undefined")document.documentElement.setAttribute("data-theme",theme);
   },[theme]);
   // Persist only on a deliberate choice, so the default can never overwrite a
-  // stored preference during the first render.
+  // stored preference during the first render. "system" is stored too, so a
+  // person who picked it keeps it on a device whose default later changes.
   const chooseTheme=t=>{
-    setTheme(t);
+    if(!THEME_CHOICES.includes(t))return;
+    setThemeChoice(t);
     try{localStorage.setItem(THEME_KEY,t);}catch(e){}
   };
-  // The browser chrome follows the app, not the system. The tint above the
-  // page used to be whatever the OS preferred, so a light-theme visitor on a
-  // dark phone got a maroon bar over a cream screen. The meta tag is the only
-  // way to say it, and it has to be kept in step with the toggle.
+  // The browser chrome is tinted --bg of whatever is showing. The meta tag is
+  // the only way to say it, and it has to be kept in step with the choice.
   useEffect(()=>{
     if(typeof document==="undefined")return;
     const colour=theme==="dark"?SURFACE.dark:SURFACE.light;
@@ -17847,7 +17853,7 @@ export default function ReachApp({realUser,onSignOut}={}){
                   {tab==="home"&&<HomeScreen groups={groups} um={um} push={push} toast={showToast} loading={groupsLoading} loadFailed={groupsError} onRetry={loadGroups} user={user} setTab={setTab} userLocation={userLocation} goToProfileSection={goToProfileSection}/>}
                   {tab==="discover"&&<DiscoverScreen push={push} groups={groups} toast={showToast} user={user} userLocation={userLocation} departure={departure} setPlaceOverride={setPlaceOverride} onQuizChange={syncUser}/>}
                   {tab==="groups"&&<GroupsScreen groups={groups} um={um} push={push} loading={groupsLoading} loadFailed={groupsError} onRetry={loadGroups} onDeleteGroup={deleteGroupFromList}/>}
-                  {tab==="profile"&&<ProfileScreen toast={showToast} user={user} onIdentityChange={syncUser} onSignOut={handleSignOut} theme={theme} chooseTheme={chooseTheme} push={push} openSection={profileSection} groups={groups}/>}
+                  {tab==="profile"&&<ProfileScreen toast={showToast} user={user} onIdentityChange={syncUser} onSignOut={handleSignOut} theme={theme} themeChoice={themeChoice} chooseTheme={chooseTheme} push={push} openSection={profileSection} groups={groups}/>}
                 </div>
               )}
               {!cur&&!quizRequired&&(

@@ -1,34 +1,76 @@
-/* ─── Design tokens ──────────────────────────────────────────────────────
- * The colours themselves live in PALETTE in components/reach-app.jsx, which
- * emits them as --c-* on :root and :root[data-theme="dark"]. Copying the
- * hexes here would give the app two sources of truth and one of them would
- * drift, so these are aliases: the names the design appendix uses, pointing
- * at the values the app already resolves.
+/* ─── Design tokens: Midnight (dark) and Daybreak (light) ────────────────
+ * REACH-DESIGN-REFRESH-2026-12-31. The ONE place the colours are written.
+ * Everything else — the app's C.* names (components/reach-app.jsx PALETTE),
+ * the front door, onboarding and the invite page — points at these.
  *
- * Sampled from the reference screens (REF6 dark, REF4 light):
- *   dark   bg #2C0E18  card #3F1619  ink #FEF7D9  gold #C3A342  accent #EC6032
- *   light  bg #EBEFEC  card #E4EAE6  ink #142119  green #2B583B accent #EC6032
+ * Light rule: gold is never text and never a button fill on the light
+ * ground, because it fails contrast. Gold as text is --accent-ink; buttons
+ * are --primary, which is navy in Daybreak.
  *
- * Two corrections were made against the sampled values, both for contrast:
- * the light muted green went from #617A6C (4.01:1, under the body bar) to
- * #576E61 (4.75:1), and anything sitting on the orange uses ink rather than
- * white, which measured 3.34:1.
+ * Contrast (WCAG), as computed in the directive and re-checked by
+ * scripts/check-contrast.mjs: text ≥ 4.5:1, control outlines ≥ 3:1.
+ *
+ * data-theme is stamped on <html> before first paint (app/layout.tsx). The
+ * media query covers the moment before that script, and no-script.
  */
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #FBF5E6;
+  --surface: #FFFFFF;
+  --surface-selected: #FDF0CC;
+  --chrome: #FFFDF7;
+  --line: #E8DCBD;
+  --line-strong: #D9CBA6;
+  --control-outline: #6F7BA0;
+  --ink: #14213D;
+  --ink-muted: #55607A;
+  --accent: #E9A320;
+  --accent-ink: #8A6410;
+  --primary: #14213D;
+  --on-primary: #FBF5E6;
+  --sky: #FCE7B8;
+  --ridge-far: #9AAAD0;
+  --ridge-near: #5F78AE;
+  --building: #2A3B6B;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0F1B36;
+  --surface: #1A2A4F;
+  --surface-selected: #22335C;
+  --chrome: #14244A;
+  --line: #2B3F70;
+  --line-strong: #3A4F82;
+  --control-outline: #6A80B6;
+  --ink: #FBF3DC;
+  --ink-muted: #B3BEDA;
+  --accent: #E3B755;
+  --accent-ink: #E3B755;
+  --primary: #E3B755;
+  --on-primary: #0F1B36;
+  --sky: #22335C;
+  --ridge-far: #2C4275;
+  --ridge-near: #3A5490;
+  --building: #14244A;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --bg: #0F1B36; --surface: #1A2A4F; --surface-selected: #22335C; --chrome: #14244A;
+    --line: #2B3F70; --line-strong: #3A4F82; --control-outline: #6A80B6;
+    --ink: #FBF3DC; --ink-muted: #B3BEDA; --accent: #E3B755; --accent-ink: #E3B755;
+    --primary: #E3B755; --on-primary: #0F1B36; --sky: #22335C; --ridge-far: #2C4275;
+    --ridge-near: #3A5490; --building: #14244A;
+  }
+}
 
+/* Shape. */
 :root {
-  --bg: var(--c-bg);
-  --surface: var(--c-s1);
-  --card: var(--c-s2);
-  --ink: var(--c-t1);
-  --gold: var(--c-accent-text);
-  --muted: var(--c-t2);
-  --accent: var(--c-accent);
-  --ring: var(--c-border);
-  --logo-circle: #FFFFFF;
-  --success: var(--c-green);
-  --danger: var(--c-red);
-
-  --radius-card: 20px;
+  --radius-card: 24px;
+  --radius-row: 20px;
+  --radius-control: 16px;
+  --radius-chip: 22px;
   --radius-pill: 999px;
   --space-1: 8px;
   --space-2: 12px;
@@ -58,7 +100,7 @@ body {
 
 /* A7: the focus ring has to be visible, not merely present. */
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 2px;
 }
 
