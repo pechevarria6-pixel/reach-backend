@@ -261,12 +261,12 @@ button{min-height:44px;}
 .ma{flex:1;overflow:hidden;position:relative;}
 .sc{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;padding-bottom:calc(90px + env(safe-area-inset-bottom));}
 .sc::-webkit-scrollbar{display:none;}
-.nb{position:absolute;bottom:0;left:0;right:0;display:flex;align-items:center;background:${C.navBg};backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border-top:1px solid ${C.accentBorder};padding:10px 0 max(24px,env(safe-area-inset-bottom));z-index:100;}
-.nb-btn{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:none;cursor:pointer;font-family:var(--font-body);font-size:min(.75rem,14px);font-weight:500;color:${C.t2};transition:color .15s;padding:4px 0;}
-.nb-btn.active{color:${C.accentText};font-weight:600;}
+.nb{position:absolute;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:center;background:var(--chrome);border-top:1px solid var(--line);padding:8px 12px max(20px,env(safe-area-inset-bottom));z-index:100;}
+.nb-btn{min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:none;border:none;cursor:pointer;font-family:var(--font-body);font-size:12px;font-weight:500;color:var(--ink-muted);transition:color .15s;padding:0;}
+.nb-btn.active{color:var(--accent-ink);font-weight:600;}
 .nb-btn svg{width:22px;height:22px;transition:transform .15s;}
 .nb-btn.active svg{transform:translateY(-1px);}
-.nb-dot{width:4px;height:4px;border-radius:50%;background:${C.accent};margin:0 auto;opacity:0;transition:opacity .15s;}
+.nb-dot{display:none;}
 .nb-btn.active .nb-dot{opacity:1;}
 .pt{font-family:var(--font-display);font-size:30px;color:${C.t1};line-height:1.1;}
 .hd{padding:8px 20px 16px;flex-shrink:0;}
@@ -275,10 +275,10 @@ button{min-height:44px;}
 .hd-back:hover{color:${C.t1};}
 .hd-back:active{opacity:.6;}
 .hd-back svg{width:18px;height:18px;}
-.hd-ov{position:absolute;top:calc(16px + env(safe-area-inset-top));left:16px;width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.45);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#fff;z-index:10;}
+.hd-ov{position:absolute;top:calc(16px + env(safe-area-inset-top));left:16px;width:44px;height:44px;border-radius:50%;background:var(--chrome);border:1px solid var(--line);cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--ink);z-index:10;}
 .hd-ov:active{transform:scale(.94);}
 .sl{font-size:12.5px;font-weight:600;letter-spacing:0;text-transform:none;color:${C.t2};}
-.card{background:linear-gradient(145deg,${C.s1},${C.s2});border:1px solid ${C.border};border-radius:24px;overflow:hidden;transition:all .2s;cursor:pointer;box-shadow:${C.cardShadow},inset 0 1px 0 ${C.edgeHi};}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-card);overflow:hidden;transition:all .2s;cursor:pointer;box-shadow:${C.cardShadow};}
 .card:hover{border-color:${C.accentBorder};transform:translateY(-2px);box-shadow:${C.cardShadowHover};}
 .card:active{transform:scale(.98);}
 .pill{display:inline-flex;align-items:center;gap:4px;padding:4px 11px;border-radius:20px;font-size:11.5px;font-weight:600;}
@@ -287,11 +287,11 @@ button{min-height:44px;}
 .pill-r{background:${C.redDim};color:${C.red};}
 .pill-p{background:${C.accentDim};color:${C.accentText};}
 .pill-m{background:${C.s3};color:${C.t2};}
-.bp{width:100%;min-height:52px;padding:16px 20px;background:linear-gradient(135deg,${C.accentDeep},${C.accent});color:${C.onAccent};border:none;border-radius:18px;font-family:var(--font-body);font-size:15px;font-weight:600;cursor:pointer;transition:all .2s;letter-spacing:.01em;box-shadow:${C.accentGlow},inset 0 1px 0 rgba(255,255,255,.32);}
+.bp{width:100%;min-height:52px;padding:0 20px;background:var(--primary);color:var(--on-primary);border:none;border-radius:var(--radius-control);font-family:var(--font-body);font-size:16px;font-weight:600;cursor:pointer;transition:all .2s;}
 .bp:hover{transform:translateY(-1px);box-shadow:${C.accentGlowHover};}
 .bp:active{transform:scale(.98);}
 .bp:disabled{opacity:.35;cursor:not-allowed;}
-.bs{width:100%;padding:15px 20px;background:${C.s2};color:${C.t1};border:1px solid ${C.border};border-radius:18px;font-family:var(--font-body);font-size:15px;font-weight:500;cursor:pointer;transition:border-color .15s;}
+.bs{width:100%;min-height:48px;padding:12px 20px;background:var(--surface);color:var(--ink);border:1px solid var(--line-strong);border-radius:var(--radius-control);font-family:var(--font-body);font-size:15px;font-weight:500;cursor:pointer;transition:border-color .15s;}
 .bs:hover{border-color:${C.borderLight};}
 .bsm{padding:7px 14px;border-radius:10px;font-family:var(--font-body);font-size:12px;font-weight:600;cursor:pointer;border:none;transition:opacity .15s;}
 .bsm:hover{opacity:.85;}
@@ -299,7 +299,7 @@ button{min-height:44px;}
 .bsm-g{background:${C.s3};color:${C.t2};}
 .bsm-r{background:${C.redDim};color:${C.red};}
 .bsm-gr{background:${C.greenDim};color:${C.green};}
-.inp{width:100%;padding:15px 16px;background:${C.s2};border:1.5px solid ${C.border};border-radius:16px;color:${C.t1};font-family:var(--font-body);font-size:14px;outline:none;transition:all .2s;}
+.inp{width:100%;min-height:48px;padding:12px 16px;background:var(--chrome);border:1px solid var(--line-strong);border-radius:var(--radius-control);color:${C.t1};font-family:var(--font-body);font-size:14px;outline:none;transition:all .2s;}
 .inp:focus{border-color:${C.accentText};box-shadow:0 0 0 3px ${C.focusRing};background:${C.s1};}
 /* Keyboard focus was visible on text inputs and nowhere else: not on buttons,
    cards, nav or the two bare inputs that set outline:none with no replacement.
@@ -395,6 +395,53 @@ button:focus-visible,.card:focus-visible,[role="button"]:focus-visible{outline:2
 @keyframes pindrop{0%{transform:translateY(-22px) scale(.9);opacity:0}55%{transform:translateY(0) scale(1.06,.92);opacity:1}75%{transform:translateY(-3px) scale(.98,1.02)}100%{transform:translateY(0) scale(1)}}
 @keyframes pinshadow{0%{transform:scale(.3);opacity:0}55%{transform:scale(1.1);opacity:.4}100%{transform:scale(1);opacity:.35}}
 @keyframes shimmer{to{transform:translateX(100%)}}
+/* ─── REACH-DESIGN-REFRESH-2026-12-31 components ─────────────────────────
+   Tokens only (styles/theme.css). Radius 24 cards, 20 rows, 16 controls,
+   22 chips; 44px targets; 52px full-width primary. */
+.r-h1{font-family:var(--font-display);font-weight:600;font-size:30px;line-height:1.15;letter-spacing:-.01em;color:var(--ink);margin:0;}
+.r-h1.sm{font-size:28px;}
+.r-h2{font-family:var(--font-display);font-weight:600;font-size:22px;line-height:1.2;color:var(--ink);margin:0;}
+.r-sub{font-size:14px;line-height:1.4;color:var(--ink-muted);margin:0;}
+.r-small{font-size:13px;line-height:1.4;color:var(--ink-muted);margin:0;}
+.r-btn-p{width:100%;height:52px;min-height:52px;border:none;border-radius:var(--radius-control);background:var(--primary);color:var(--on-primary);font-family:var(--font-body);font-size:16px;font-weight:600;cursor:pointer;}
+.r-btn-p:disabled{opacity:.4;cursor:not-allowed;}
+.r-btn-q{width:100%;height:44px;min-height:44px;border:none;background:transparent;color:var(--ink);font-family:var(--font-body);font-size:14px;font-weight:500;cursor:pointer;}
+.r-btn-q:disabled{opacity:.5;cursor:default;}
+.r-chip{flex-shrink:0;display:inline-flex;align-items:center;font-size:12px;font-weight:600;color:var(--accent-ink);border:1px solid var(--accent-ink);border-radius:12px;padding:3px 10px;}
+.r-loc{display:inline-flex;align-items:center;gap:6px;height:44px;min-height:44px;padding:0 14px;border-radius:var(--radius-chip);border:1px solid var(--line-strong);background:transparent;color:var(--ink);font-size:14px;font-weight:500;cursor:pointer;}
+.r-card{background:var(--surface);border-radius:var(--radius-card);padding:14px;display:flex;flex-direction:column;gap:14px;}
+.r-card2{border:1px solid var(--line-strong);border-radius:var(--radius-row);padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;}
+.r-opt{display:flex;align-items:stretch;border-radius:var(--radius-row);border:1px solid var(--line-strong);background:var(--surface);}
+.r-opt.on{border:2px solid var(--accent-ink);background:var(--surface-selected);}
+.r-opt.out{opacity:.6;}
+.r-opt-main{flex:1;min-width:0;display:flex;align-items:flex-start;gap:12px;padding:14px 0 14px 16px;border:none;background:transparent;color:var(--ink);text-align:left;cursor:pointer;}
+.r-opt.on .r-opt-main{padding:13px 0 13px 15px;}
+.r-opt-chev{width:48px;flex-shrink:0;border:none;background:transparent;color:var(--ink-muted);display:flex;align-items:center;justify-content:center;cursor:pointer;}
+.r-ring{width:22px;height:22px;flex-shrink:0;margin-top:3px;border-radius:11px;border:2px solid var(--control-outline);display:flex;align-items:center;justify-content:center;}
+.r-opt.on .r-ring{border-color:var(--accent-ink);}
+.r-ring i{width:10px;height:10px;border-radius:5px;background:var(--accent-ink);display:none;}
+.r-opt.on .r-ring i{display:block;}
+.r-opt-name{font-family:var(--font-display);font-size:20px;font-weight:600;}
+.r-tag{font-weight:600;color:var(--accent-ink);}
+.r-switch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}
+.r-switch button{height:48px;min-height:48px;border-radius:var(--radius-control);border:1px solid var(--control-outline);background:transparent;color:var(--ink);font-size:14px;font-weight:600;cursor:pointer;padding:0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.r-switch button[aria-pressed="true"]{background:var(--primary);border-color:var(--primary);color:var(--on-primary);}
+.r-dots{display:flex;gap:6px;flex-wrap:wrap;max-width:140px;}
+.r-dots span{width:12px;height:12px;border-radius:6px;box-sizing:border-box;border:2px solid var(--control-outline);}
+.r-dots span.in{background:var(--accent);border-color:var(--accent);}
+.r-input{width:100%;height:48px;min-height:48px;border-radius:var(--radius-control);border:1px solid var(--line-strong);background:var(--chrome);color:var(--ink);padding:0 16px;font-size:15px;}
+.r-input::placeholder{color:var(--ink-muted);}
+.r-link{display:inline-flex;align-items:center;min-height:44px;font-size:14px;font-weight:600;color:var(--accent-ink);background:none;border:none;padding:0;cursor:pointer;text-decoration:none;flex-shrink:0;}
+.r-ill{width:100%;height:auto;display:block;}
+.r-ill .r-ill-stars{fill:var(--ink);}
+:root[data-theme="light"] .r-ill .r-ill-stars{display:none;}
+.r-ill .r-ill-clouds{display:none;fill:var(--surface);}
+:root[data-theme="light"] .r-ill .r-ill-clouds{display:block;}
+.r-screen{padding:0 20px;display:flex;flex-direction:column;gap:14px;}
+.r-subhdr{display:flex;align-items:center;gap:8px;min-height:44px;}
+.seg3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}
+.seg3-b{height:48px;min-height:48px;border-radius:var(--radius-control);border:1px solid var(--control-outline);background:transparent;color:var(--ink);font-size:14px;font-weight:600;cursor:pointer;}
+.seg3-b.on{background:var(--primary);border-color:var(--primary);color:var(--on-primary);}
 `;
 
 const ALL_CONTACTS = [];
@@ -457,6 +504,10 @@ const INIT_GROUPS = [];
 
 // Icons
 const Ic = {
+  Pin:()=><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 21s7-6.1 7-11a7 7 0 0 0-14 0c0 4.9 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>,
+  Lock:()=><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{flexShrink:0}}><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>,
+  Tick:()=><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" style={{flexShrink:0,color:"var(--accent-ink)"}}><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>,
+  Trips:()=><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="8" width="16" height="11" rx="2"/><path d="M9 8V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>,
   // The header's three: the theme in each direction, and the way out. Sized
   // here because they sit in a 44px button rather than a nav column.
   Sun:()=><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" width="20" height="20"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>,
@@ -1294,399 +1345,148 @@ function alreadyPlanningLine(p,g){
   return `You're already planning ${p.title||"one"} with ${g?.name||"this group"} — here it is`;
 }
 
+// Home: one next step (REACH-DESIGN-REFRESH-2026-12-31). A greeting, one
+// heading that says what to do next, the active trip's card with one button,
+// and a way to plan something new. No feeds. The heading and the button come
+// from lib/next-action.ts — the same answer the plan's own screen gives.
 function HomeScreen({groups,um,push,toast,loading,loadFailed,onRetry,user,setTab,userLocation,goToProfileSection}){
   // The server has no idea what time it is where you are. Anything that reads
   // the clock waits for the browser rather than guessing and being corrected.
   const [mounted,setMounted]=useState(false);
   const [hour,setHour]=useState(12);
   useEffect(()=>{ setHour(new Date().getHours()); setMounted(true); },[]);
-  // These were three San Francisco events hardcoded as the default, shown to
-  // everyone everywhere until the API answered — and left standing forever if
-  // it never did. An empty list that says so is more honest than a fixture.
-  const [nearbyEvents,setNearbyEvents]=useState([]);
-  const [nearbyState,setNearbyState]=useState("loading"); // loading|ready|denied|none
-  const [nearbyReason,setNearbyReason]=useState(null);
-  // Where "near you" is: the app's own answer, the one Discover uses —
-  // a place somebody picked, then this device, then their home city. Home
-  // used to ask the browser for itself, label the list with the profile's
-  // home city whatever the coordinates said, and answer a refusal with
-  // "reload". Now a refusal falls back to the home city on its own.
-  const [hiddenRefs,setHiddenRefs]=useState(()=>new Set());
-  useEffect(()=>{(async()=>{
-    try{
-      const r=await fetch("/api/recommendations/feedback");
-      if(r.ok){const d=await r.json();setHiddenRefs(new Set(d.hidden||[]));}
-    }catch(e){console.error("[home] could not read what you've ruled out",e);}
-  })();},[]);
-  useEffect(()=>{
-    let live=true;
-    const lat=userLocation?.lat, lng=userLocation?.lng;
-    const city=userLocation?.city||userLocation?.formatted||"";
-    if(lat==null&&!city){setNearbyState("denied");return;}
-    setNearbyState("loading");
-    (async()=>{
-      try{
-        const q=lat!=null&&lng!=null
-          ?`lat=${lat}&lng=${lng}&city=${encodeURIComponent(city)}`
-          :`city=${encodeURIComponent(city)}`;
-        const res=await fetch("/api/nearby?"+q);
-        if(!live)return;
-        if(res.ok){
-          const data=await res.json();
-          setNearbyEvents(data.events||[]);
-          setNearbyReason(data.reason||null);
-          setNearbyState(data.events?.length?"ready":"none");
-        }else{
-          console.error("[home] nearby returned",res.status);
-          setNearbyReason("provider_error");
-          setNearbyState("none");
-        }
-      }catch(e){
-        console.error("[home] nearby failed",e);
-        if(live){setNearbyReason("provider_error");setNearbyState("none");}
-      }
-    })();
-    return()=>{live=false;};
-  },[userLocation?.lat,userLocation?.lng,userLocation?.city]);
+  const [idea,setIdea]=useState("");
   const allPlans=groups.flatMap(g=>g.plans.map(p=>({...p,group:g})));
   // "Where next?" is a title, not something to say what you want from.
   const tripCalled=p=>p.title&&p.title!=="Where next?"
     ?p.title
     :`${p.group?.name||"the group"}'s next ${p.type==="restaurant"?"night out":"trip"}`;
-  // What is ahead, by date. This used to be chosen by status — booked, voting
-  // or approved — so a plan still being planned, which is every plan when it
-  // is first made, never appeared here, while a trip booked for last month
-  // stayed forever. Soonest first; a plan nobody has dated yet follows,
-  // because it is still coming even if nobody knows when.
+  // What is ahead, soonest first; a plan nobody has dated yet follows.
   const todayISO=today();
   const upcoming=[
     ...groupSchedule(groups,todayISO,500).map(r=>({...r.plan,group:r.group})),
     ...allPlans.filter(p=>!p.startDate&&p.status!=="completed"&&p.status!=="cancelled"),
   ].filter(p=>isLive(p,todayISO));
-  // Only plans still on. The vote, pay and plan actions had no date check,
-  // so a dinner last Sunday still asked for votes and money here.
   const live=allPlans.filter(p=>isLive(p,todayISO));
-  // What now, for each plan on this screen, from lib/next-action.ts — the
-  // same answer the plan's own screen and its checkout give. This list was
-  // five hand-written rules over plans.status, and said "Moab is ready to
-  // book" over a trip whose checkout said there was nothing to pay, and
-  // "Everyone's in" to a trip of one.
   const onScreen=[...new Map([...live,...upcoming].map(p=>[p.id,{plan:p,group:p.group}])).values()];
   const nexts=useNextActions(onScreen,user?.id);
-  // Waiting on YOU: the states with something for the reader to do. A wait
-  // on other people, a booking with the provider and a trip that is booked
-  // are not, and are left to the plan's own screen and its chip.
+  // Waiting on YOU first, the trip nearest finished leading; then whatever
+  // is next even if it waits on others. One trip on Home; the rest are on
+  // the Trips tab.
   const FOR_YOU=["needs_trip_input","vote_open","lock_in","pay_share","needs_travel_details","ready_to_book","finish_elsewhere","needs_attention"];
-  // Ordered by how close the trip is to finished: the one nearly done pulls
-  // hardest, and the top item is always the one to do first.
-  const actions=live.map(p=>({plan:p,na:nexts[p.id]}))
-    .filter(a=>a.na&&a.na.cta&&FOR_YOU.includes(a.na.state))
-    .map(a=>({...a,rank:-a.na.rail.findIndex(d=>d.state==="current")}))
-    .sort((x,y)=>x.rank-y.rank).slice(0,4);
-  const shownKey=actions.map(a=>`${a.plan.id}:${a.na.state}`).join(",");
+  const ranked=onScreen.map(({plan})=>({plan,na:nexts[plan.id]})).filter(a=>a.na)
+    .map(a=>({...a,mine:FOR_YOU.includes(a.na.state)&&!!a.na.cta,rank:-a.na.rail.findIndex(d=>d.state==="current")}))
+    .sort((x,y)=>Number(y.mine)-Number(x.mine)||x.rank-y.rank);
+  const active=ranked[0]||null;
+  const more=Math.max(0,onScreen.length-1);
+  const shownKey=active?`${active.plan.id}:${active.na.state}`:"";
   useEffect(()=>{
-    for(const a of actions)trackEvent("checkout_state_shown",{state:a.na.state,cta:ctaId(a.na.cta),screen:"home"},{planId:a.plan.id,groupId:a.plan.group?.id});
+    if(active)trackEvent("checkout_state_shown",{state:active.na.state,cta:ctaId(active.na.cta),screen:"home"},{planId:active.plan.id,groupId:active.plan.group?.id});
   },[shownKey]);
   const doNext=async(a)=>{
     const changed=await runNextCta(a.na.cta,{na:a.na,screen:"home",planId:a.plan.id,groupId:a.plan.group?.id,push,toast,goToProfileSection});
     if(changed)forgetNext(a.plan.id);
   };
+  // How many have voted, for the dots: anonymous counts only (lib/vote-anon.ts).
+  const [tally,setTally]=useState(null);
+  const votingId=active&&active.plan.status==="voting"?active.plan.id:null;
+  useEffect(()=>{
+    setTally(null);
+    if(!votingId||isTempId(votingId))return;
+    let on=true;
+    fetch(`/api/plans/${votingId}/vote`).then(r=>r.ok?r.json():null).then(d=>{
+      if(on&&d&&typeof d.voted==="number")setTally({voted:d.voted,members:d.members});
+    }).catch(e=>console.error("[home] could not read how many have voted",e));
+    return()=>{on=false;};
+  },[votingId]);
 
-  // A trip is named once on this screen.
-  //
-  // "4 things waiting on you" and "Upcoming trips" were drawn from the same
-  // plans, so Moab and the Raleigh dinner each appeared twice, a few inches
-  // apart, under two headings. The top list is the one with something to do
-  // in it — it says what is waiting and carries the button — so anything it
-  // names comes out of the strip below rather than the other way round.
-  const spokenFor=new Set(actions.map(a=>a.plan?.id).filter(Boolean));
-  const alsoComing=upcoming.filter(p=>!spokenFor.has(p.id));
+  const greeting=mounted?`${hour<12?"Good morning":hour<17?"Good afternoon":"Good evening"}${firstNameOf(user,"")?`, ${firstNameOf(user)}`:""}`:"";
+  const place=userLocation?.city||null;
+  const startNew=e=>{
+    e?.preventDefault?.();
+    const t=idea.trim();
+    push("createPlan",{fresh:true,...(t?{seed:{planName:t.slice(0,80)}}:{})});
+  };
+  const ctaLabel=l=>String(l||"").replace(/\s*→\s*$/,"");
+  const members=active?(active.plan.group?.memberIds||[]).length:0;
+  const meta=active?[active.plan.dates,members>1?`${members} people`:null,active.plan.budget>0?`budget $${active.plan.budget.toLocaleString()} each`:null].filter(Boolean).join(" · "):"";
+
+  const planInput=(hero)=>(
+    <form onSubmit={startNew} style={{display:"flex",flexDirection:"column",gap:6}}>
+      <label htmlFor="home-new" className={hero?"":"r-small"} style={hero?{fontSize:15,fontWeight:600}:undefined}>Plan something new</label>
+      <div style={{display:"flex",gap:8}}>
+        <input id="home-new" className="r-input" value={idea} onChange={e=>setIdea(e.target.value)} placeholder="A ski weekend in February" maxLength={80}/>
+        {hero&&<button type="submit" className="r-btn-p" style={{width:"auto",height:48,minHeight:48,padding:"0 18px"}}>Start</button>}
+      </div>
+    </form>
+  );
+
   return(
-    <div style={{padding:"12px 0 0"}}>
-      <div style={{padding:"14px 20px 12px"}}>
-        {/* Rendered after mount, and empty before it. The hour and the day are
-            the browser's, not the server's: rendering them server-side meant
-            "Good afternoon" from a machine in UTC against "Good morning" in
-            the browser, which is a text mismatch, which fails hydration —
-            React then replaced the document on every single load. The space is
-            held so nothing jumps when it arrives. */}
-        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:5,minHeight:18}}>
-          <div style={{fontSize:13.5,color:C.t2,fontWeight:500}}>
-            {mounted?(<>
-              {hour<12?"Good morning":hour<17?"Good afternoon":"Good evening"}
-              {firstNameOf(user,"")&&`, ${firstNameOf(user)}`}
-            </>):null}
-          </div>
-          {mounted&&<NotificationsBell/>}
-        </div>
-        {/* A question rather than a greeting, because the answer is the whole
-            point of the app. One word carries the accent, and the question
-            changes by the day so opening Reach on Tuesday does not feel like
-            Monday. The date decides it, so it cannot flicker between renders
-            or disagree with what was on screen a second ago. */}
-        {(()=>{
-          // Same reason: which day it is depends on where you are standing.
-          const q=GREETING_QUESTIONS[(mounted?dayIndex():0)%GREETING_QUESTIONS.length];
-          return(
-            <div className="display" style={{fontSize:34,color:C.t1,lineHeight:1.15,fontWeight:600,letterSpacing:"-.01em"}}>
-              {q.before}<span style={{color:C.accent}}>{q.word}</span>{q.after}
-            </div>
-          );
-        })()}
-        <div style={{fontSize:13.5,color:C.t2,marginTop:8,lineHeight:1.55}}>
-          The best plans start with one person saying when.
-        </div>
-        {/* Nothing to call them by. Say where to fix it rather than greeting
-            "there" forever. Waits for /api/me so it cannot flash on load. */}
+    <div className="r-screen" style={{paddingTop:12,paddingBottom:20,gap:16}}>
+      {/* Rendered after mount: the hour is the browser's, not the server's,
+          and a server-rendered greeting failed hydration. */}
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,minHeight:44}}>
+        {place
+          ?<button type="button" className="r-loc" onClick={()=>setTab("discover")} aria-label={`Near ${place}. Change it on Discover`}><Ic.Pin/>{place}</button>
+          :<span/>}
+        {mounted&&<NotificationsBell/>}
+      </div>
+      <div style={{display:"flex",flexDirection:"column",gap:6}}>
+        <p className="r-sub" style={{minHeight:20}}>{greeting}</p>
+        <h1 className="r-h1">
+          {active?active.na.title:groups.length===0&&loading?"Getting your trips…":"Where to next?"}
+        </h1>
+        {/* Nothing to call them by: say where to fix it, once /api/me is in. */}
         {user?.id&&firstNameOf(user,"")===""&&(
-          <div {...pressable} onClick={()=>setTab("profile")}
-            style={{fontSize:12.5,color:C.accentText,marginTop:6,fontWeight:600,cursor:"pointer"}}>
-            What should we call you? Add your name →
-          </div>
+          <button type="button" className="r-link" onClick={()=>setTab("profile")}>What should we call you? Add your name</button>
         )}
       </div>
 
-      {/* Draft resume banner */}
-      {(()=>{
-        try{
-          if(typeof window==="undefined")return null;
-          const d=window.localStorage.getItem("reach_plan_draft");
-          if(!d)return null;
-          const dr=JSON.parse(d);
-          if(!dr?.planType&&!dr?.gid)return null;
-          const typeLabel=dr.planType==="restaurant"?"dinner out":dr.planType==="concert"?"concert night":dr.planType==="weekend"?"weekend away":"trip";
-          // The flow's own list of screens, so this says the same "of N" the
-          // flow does — it was 4, 5 or 6 written here while the flow had 5, 6 or 7.
-          // Before a kind is picked there is no total to say: the flow shows
-          // none either, and "of 7" was the trip's count for a draft that may
-          // turn out to be a five-screen dinner.
-          const totalSteps=dr.planType?createPlanSteps(dr.planType).length:null;
-          return(
-            <div style={{margin:"0 20px 14px",background:`linear-gradient(135deg,${C.accentDim},rgba(108,99,255,.05))`,border:`1px solid ${C.accentBorder}`,borderRadius:16,padding:"12px 14px",display:"flex",alignItems:"center",gap:12,cursor:"pointer"}} onClick={()=>push("createPlan",{})}>
-              <div style={{fontSize:26,flexShrink:0}}>{dr.planType==="restaurant"?"🍽️":dr.planType==="concert"?"🎵":dr.planType==="weekend"?"🏡":"✈️"}</div>
-              <div style={{flex:1}}>
-                <div style={{fontSize:13,fontWeight:600,color:C.t1}}>Resume your draft</div>
-                <div style={{fontSize:12,color:C.t2,marginTop:2}}>
-                  {dr.planName||`New ${typeLabel}`} · Step {(dr.step||0)+1}{totalSteps?` of ${totalSteps}`:""}
-                </div>
-                {totalSteps&&(
-                  <div style={{marginTop:6,display:"flex",gap:3}}>
-                    {Array.from({length:totalSteps}).map((_,i)=>(
-                      <div key={i} style={{flex:1,height:2,borderRadius:1,background:i<=(dr.step||0)?C.accent:C.s3}}/>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <div style={{fontSize:18,color:C.accentText,fontWeight:600}}>→</div>
-            </div>
-          );
-        }catch{return null;}
-      })()}
-
-      {actions.length>0&&(
-        <div style={{margin:"0 20px 18px",background:C.accentDim,border:`1px solid ${C.accentBorder}`,borderRadius:20,padding:16}}>
-          <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:12}}>
-            <div style={{width:8,height:8,borderRadius:"50%",background:C.accent}}/>
-            <span style={{fontSize:11,fontWeight:700,textTransform:"uppercase",letterSpacing:".08em",color:C.accentText}}>
-              {actions.length===1?"Waiting on you":`${actions.length} things waiting on you`}
-            </span>
-          </div>
-          {actions.map((a,i)=>(
-            <div key={a.plan.id} {...pressable} onClick={()=>push("planDetail",{planId:a.plan.id,groupId:a.plan.group.id})} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,padding:"9px 0",borderTop:i?"1px solid "+C.accentBorder:"none",cursor:"pointer"}}>
-              <div style={{flex:1,minWidth:0}}>
-                <div style={{fontSize:13,color:C.t1,fontWeight:500}}>{a.na.title}</div>
-                <div style={{fontSize:11,color:C.t2,marginTop:2}}>{tripCalled(a.plan)}</div>
-              </div>
-              <button className="bsm bsm-p" onClick={e=>{e.stopPropagation();doNext(a);}}>{a.na.cta.label}</button>
-            </div>
-          ))}
-        </div>
-      )}
-      {(alsoComing.length>0||groups.length>0)&&(
-      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"0 20px 10px"}}>
-        <span className="sl">Upcoming trips</span>
-        <span style={{fontSize:12,color:C.accentText,cursor:"pointer"}} onClick={()=>setTab("groups")}>See all →</span>
-      </div>
-      )}
-      {(alsoComing.length>0||groups.length>0)&&(
-      <div style={{display:"flex",gap:12,padding:"0 20px 18px",overflowX:"auto",scrollbarWidth:"none"}}>
-        {alsoComing.map(plan=>(
-          <PhotoFrame key={plan.id} src={plan.imageUrl&&plan.imageCredit?plan.imageUrl:null}
-            alt={photoAlt(plan.destinationCity,plan.title)}>{({ok:hasPhoto,img})=>(
-          <div {...pressable} onClick={()=>push("planDetail",{planId:plan.id,groupId:plan.group.id,...(nexts[plan.id]?.bookedForMe?{initialTab:"bookings"}:{})})}
-            style={{minWidth:200,background:`linear-gradient(145deg,#1a1060,${C.accent})`,borderRadius:20,border:`1px solid ${C.border}`,cursor:"pointer",flexShrink:0,transition:"transform .15s",
-              // A picture of the place they are actually going. The gradient
-              // stays underneath, so a photo that fails to load leaves the
-              // card as it always looked rather than a white rectangle.
-              position:"relative",overflow:"hidden"}}>
-            {img}
-            {/* Dark enough to read white text on any photograph. */}
-            {hasPhoto&&(
-              <div style={{position:"absolute",inset:0,
-                background:"linear-gradient(160deg,rgba(0,0,0,.28),rgba(0,0,0,.78))"}}/>
-            )}
-            <div style={{padding:16,position:"relative"}}>
-              {/* Where it stands, from the same answer as the plan's own
-                  screen. Nothing until that is known, never a guess from
-                  plans.status. */}
-              {nexts[plan.id]&&(
-                <span className={`pill ${nextTone(nexts[plan.id])}`} style={{marginBottom:10,display:"inline-flex"}}>
-                  {nexts[plan.id].chip}
-                </span>
-              )}
-              <div style={{fontFamily:"var(--font-display)",fontSize:20,color:"white",marginBottom:4}}>{plan.title}</div>
-              <div style={{fontSize:12,color:"rgba(255,255,255,.65)",marginBottom:10}}>{plan.startDate?plan.dates:"No date yet"} · {plan.group.name}</div>
-              {/* How long until it. Counted between calendar days rather
-                  than between instants, so a trip on Friday reads "In 2
-                  days" all Wednesday instead of ticking over at eight in the
-                  evening when UTC rolls. A plan with no real date carries no
-                  countdown — a number for a date nobody set would be one the
-                  app invented. */}
-              {countdown(plan)&&(
-                <div style={{display:"inline-flex",alignItems:"center",gap:5,marginBottom:10,
-                  padding:"3px 9px",borderRadius:20,background:"rgba(255,255,255,.16)",
-                  fontSize:11,fontWeight:700,color:"white",letterSpacing:".01em"}}>
-                  {countdown(plan)}
-                </div>
-              )}
-              <AvCluster ids={plan.participants} um={um} max={4}/>
-              {/* Booked: the card opens on the trip itself, and says so. The
-                  card is the one way in — this is its label, not a second
-                  button beside it. */}
-              {nexts[plan.id]?.bookedForMe&&(
-                <div style={{fontSize:12,fontWeight:700,color:"white",marginTop:10}}>See your trip →</div>
-              )}
-              {/* Whose photograph it is. A picture is somebody's work, and
-                  the licence it is free under asks for the credit — so it
-                  travels with the picture or the picture is not shown. */}
-              {hasPhoto&&(
-                <div style={{fontSize:9.5,color:"rgba(255,255,255,.55)",marginTop:8,lineHeight:1.3}}>
-                  Photo: {plan.imageCredit}
-                </div>
-              )}
-            </div>
-          </div>
-          )}</PhotoFrame>
-        ))}
-        <div {...pressable} onClick={()=>push("createPlan",{fresh:true})} style={{minWidth:130,background:"transparent",border:`2px dashed ${C.border}`,borderRadius:20,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:8,padding:20,cursor:"pointer",flexShrink:0}}>
-          <div style={{fontSize:24,color:C.t3}}>＋</div>
-          <div style={{fontSize:12,color:C.t2,fontWeight:500,textAlign:"center"}}>New plan</div>
-        </div>
-      </div>
-      )}
-      {/* Trips worth taking, from towns we hold checked venues for. Each
-          card's one action starts a plan already pointed at that town, which
-          nothing else on Home does: "＋ New plan" and "Sort one evening"
-          start a blank one. */}
-      <TripPicks push={push} userLocation={userLocation} toast={toast} groups={groups}/>
-      {/* The tables Reach is watching for them, with Stop. Nothing when there are none. */}
-      <WatchesCard toast={toast}/>
-      {/* Answering this makes every other screen better, so it sits above
-          the ways in rather than buried in a settings list. It goes away the
-          moment it is answered. */}
-      {user&&user.quizComplete===false&&(
-        <div {...pressable} onClick={()=>push("taste")}
-          style={{margin:"0 20px 14px",background:C.accentDim,border:`1px solid ${C.accentBorder}`,
-            borderRadius:18,padding:16,display:"flex",gap:12,cursor:"pointer",alignItems:"center"}}>
-          <span style={{fontSize:28}}>✨</span>
-          <div style={{flex:1}}>
-            <div style={{fontSize:14,fontWeight:600,color:C.t1,marginBottom:3}}>
-              What kind of traveller are you?
-            </div>
-            <div style={{fontSize:12.5,color:C.t2,lineHeight:1.55}}>
-              {QUIZ_COUNT_WORD} taps, about a minute. Then the places we've checked near you that fit,
-              wherever we've mapped so far — and what Discover shows you is aimed at you.
-            </div>
-            <div style={{fontSize:12,color:C.accentText,marginTop:6,fontWeight:600}}>Start →</div>
-          </div>
-        </div>
-      )}
-      {/* "Jump back in" is gone. It offered a way into the first group and a
-          way to start another, and the screen already carries both: the
-          actions list at the top names every trip waiting on somebody, the
-          Upcoming trips row is right there, and the Groups tab is one tap
-          away in the nav. A returning person does not need a fourth door
-          into the same rooms.
-          The first visit is a different screen with a different problem, and
-          "Three ways to start" is the answer to it — nothing to jump back
-          into, and the most committing thing in the app is not a good first
-          move. That stays. */}
-      {/* Only once we know. `groups` is empty while it is still being
-          fetched, so a returning person was shown "Three ways to start" —
-          the first-visit screen, telling them they have nothing — for as
-          long as the request took, and then it was replaced by their trips.
-          Telling somebody they have no plans is not a loading state. */}
-      {/* Nor is a failed load (F19-03): "Three ways to start" over a 500
-          tells somebody with trips that they have none. */}
       {groups.length===0&&!loading&&loadFailed&&<TripsLoadFailed why={loadFailed} onRetry={onRetry}/>}
-      {groups.length===0&&!loading&&!loadFailed&&(<>
-      <div style={{padding:"0 20px 10px"}}>
-        <span className="sl">Three ways to start</span>
-      </div>
-      {([
 
-        // A first visit used to offer exactly one thing, and it was the most
-        // committing thing in the app: name a group, pick people, start a
-        // plan. Nobody's first move should cost that much. These are ordered
-        // by what they ask of you — look at something real, book one evening,
-        // then plan the whole thing.
-        {emoji:"🧭",text:"Have a look at what's on near you tonight. Costs nothing to browse.",cta:"Open Discover →",action:()=>setTab("discover")},
-        {emoji:"🍽️",text:"Just booking one dinner or one gig? That counts as a plan.",cta:"Sort one evening →",action:()=>push("createPlan",{fresh:true,evening:true})},
-        {emoji:"✈️",text:"Or do the whole thing — solo, or with everyone.",cta:"Plan a trip →",action:()=>push("createGroup")},
-      ]).filter(Boolean).map((ins,i)=>(
-        <div key={i} {...pressable} onClick={ins.action} style={{margin:"0 20px 10px",background:C.s1,border:"1px solid "+C.border,borderRadius:16,padding:14,display:"flex",gap:12,cursor:"pointer"}}>
-          <span style={{fontSize:24}}>{ins.emoji}</span>
-          <div>
-            <div style={{fontSize:13,color:C.t1,lineHeight:1.5}}>{ins.text}</div>
-            <div style={{fontSize:12,color:C.accentText,marginTop:4,fontWeight:500}}>{ins.cta}</div>
+      {active&&(
+        <div className="r-card">
+          <Banner/>
+          <div style={{display:"flex",flexDirection:"column",gap:6,padding:"0 6px"}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12}}>
+              <h2 className="r-h2">{tripCalled(active.plan)}</h2>
+              {active.na.chip&&<span className="r-chip">{active.na.chip}</span>}
+            </div>
+            {meta&&<p className="r-sub">{meta}</p>}
+            {active.na.body&&<p className="r-sub">{active.na.body}</p>}
           </div>
-        </div>
-      ))}
-      </>)}
-      <div style={{padding:"14px 20px 6px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
-        <span className="sl">Near you</span>
-        {(userLocation?.city||userLocation?.formatted)&&<span style={{fontSize:11,color:C.t3}}>📍 {userLocation.city||userLocation.formatted}</span>}
-      </div>
-      {/* Three, and the rest on Discover. Home showing the whole list was a
-          second, worse copy of Discover — and it ignored everything somebody
-          had said "not for me" to there. Same key Discover hides by. */}
-      {nearbyEvents.filter(n=>!hiddenRefs.has(`${String(n.source||"unknown").toLowerCase()}:local_${n.id}`)).slice(0,3).map((n,i)=>(
-        <div key={i}
-          onClick={()=>{ if(n.url)window.open(n.url,"_blank","noopener,noreferrer"); }}
-          style={{margin:"0 20px 8px",background:C.s1,border:`1px solid ${C.border}`,borderRadius:14,padding:"11px 14px",display:"flex",alignItems:"center",gap:12,cursor:n.url?"pointer":"default"}}>
-          <span style={{fontSize:26,flexShrink:0}}>{n.emoji}</span>
-          <div style={{flex:1}}>
-            <div style={{fontSize:14,fontWeight:500,color:C.t1}}>{n.title}</div>
-            <div style={{fontSize:11,color:C.t2,marginTop:2}}>{n.meta}</div>
-            <ForecastNote f={n.weather} style={{marginTop:6}}/>
-          </div>
-          <div style={{textAlign:"right",flexShrink:0}}>
-            {n.price&&<div style={{fontSize:12,color:C.accentText,fontWeight:600}}>{n.price}</div>}
-            {n.dist&&<div style={{fontSize:11,color:C.t3,marginTop:1}}>{n.dist}</div>}
-          </div>
-        </div>
-      ))}
-      {nearbyState!=="ready"&&(
-        <div style={{margin:"0 20px",padding:"14px 16px",background:C.s1,border:`1px solid ${C.border}`,borderRadius:14,fontSize:12.5,color:C.t2,lineHeight:1.5}}>
-          {nearbyState==="loading"?"Looking for things to do near you…"
-            :nearbyState==="denied"?<>Reach doesn't know where you are yet. <button onClick={()=>setTab("discover")} style={{background:"none",border:"none",padding:0,color:C.accentText,fontWeight:600,cursor:"pointer"}}>Pick a place →</button></>
-            :nearbyReason==="no_key"?"Event listings aren't switched on for this deployment yet."
-            :nearbyReason==="provider_error"?"Couldn't reach the listings just now. Try again shortly."
-            :"Nothing close by just yet. Reach looks again every night."}
+          {tally&&tally.members>1&&(
+            <div style={{display:"flex",alignItems:"center",gap:12,padding:"0 6px"}}>
+              <VoteDots voted={tally.voted} members={tally.members}/>
+              <div style={{display:"flex",flexDirection:"column",gap:2}}>
+                <p style={{margin:0,fontSize:14,fontWeight:600}}>{tally.voted} of {tally.members} have voted</p>
+                <p className="r-small">Votes are anonymous</p>
+              </div>
+            </div>
+          )}
+          {active.na.cta
+            ?<button type="button" className="r-btn-p" onClick={()=>doNext(active)}>{ctaLabel(active.na.cta.label)}</button>
+            :<button type="button" className="r-btn-p" onClick={()=>push("planDetail",{planId:active.plan.id,groupId:active.plan.group?.id})}>Open the trip</button>}
         </div>
       )}
-      {nearbyState==="ready"&&nearbyEvents.length>3&&(
-        <button onClick={()=>setTab("discover")}
-          style={{margin:"2px 20px 0",background:"none",border:"none",padding:0,color:C.accentText,fontSize:12.5,fontWeight:600,cursor:"pointer"}}>
-          More near you on Discover →
+      {active&&more>0&&(
+        <button type="button" className="r-link" onClick={()=>setTab("groups")}>
+          {more===1?"1 more plan on Trips":`${more} more plans on Trips`}
         </button>
       )}
-      {nearbyState==="ready"&&<OsmCredit/>}
-      <div style={{height:20}}/>
+
+      {/* With no active trip, planning something new is the whole screen. */}
+      {!active&&!(groups.length===0&&loading)&&(
+        <div className="r-card" style={{padding:16}}>
+          <Banner/>
+          {planInput(true)}
+          <p className="r-small">Name it, then Reach asks the group what they're into and finds three trips that fit.</p>
+        </div>
+      )}
+      {active&&planInput(false)}
     </div>
   );
 }
-
 
 // ─── Waiting for an itinerary ─────────────────────────────────────────────
 // Building a week of real places takes about 25 seconds. The whole wait used
@@ -7191,12 +6991,101 @@ const DAYS_UNDER_WAY_MS=10*60*1000;
 // (lib/vote-settle.ts). `mayPick` is only for somebody left on their own.
 //
 // Group trips only: somebody on their own picks straight from the cards.
+
+// ─── REACH-DESIGN-REFRESH-2026-12-31: shared pieces ──────────────────────
+// The illustration banner: flat ridges and a sun, stars in Midnight and
+// clouds in Daybreak, drawn only with the illustration tokens. Decorative,
+// so hidden from screen readers. `town` adds the row of buildings the trip
+// card shows.
+function Banner({town=false,tall=false}){
+  const h=tall?150:112;
+  return(
+    <svg aria-hidden="true" focusable="false" className="r-ill" viewBox={`0 0 322 ${h}`} style={{borderRadius:tall?0:14}}>
+      <rect width="322" height={h} fill="var(--sky)"/>
+      <g className="r-ill-stars">
+        <circle cx="40" cy="22" r="1.5"/><circle cx="96" cy="14" r="1.2"/><circle cx="150" cy="28" r="1.5"/>
+        <circle cx="290" cy="18" r="1.2"/><circle cx="200" cy="12" r="1"/>
+      </g>
+      <g className="r-ill-clouds">
+        <ellipse cx="70" cy="26" rx="26" ry="8"/><ellipse cx="88" cy="20" rx="16" ry="8"/>
+        <ellipse cx="270" cy="30" rx="22" ry="7"/>
+      </g>
+      <circle cx="238" cy={tall?66:60} r={tall?26:22} fill="var(--accent)"/>
+      <polygon points={`0,${h-32} 46,${h-60} 92,${h-38} 140,${h-70} 196,${h-36} 250,${h-58} 322,${h-30} 322,${h} 0,${h}`} fill="var(--ridge-far)"/>
+      <polygon points={`0,${h-14} 60,${h-40} 118,${h-18} 176,${h-44} 238,${h-16} 286,${h-32} 322,${h-20} 322,${h} 0,${h}`} fill="var(--ridge-near)"/>
+      {town&&(
+        <g fill="var(--building)">
+          <rect x="40" y={h-46} width="26" height="46"/><rect x="70" y={h-58} width="22" height="58"/>
+          <rect x="96" y={h-40} width="30" height="40"/><rect x="130" y={h-52} width="20" height="52"/>
+          <rect x="154" y={h-36} width="34" height="36"/>
+        </g>
+      )}
+    </svg>
+  );
+}
+
+// One dot per member, filled for each vote in. Never tied to a person: the
+// filled ones are simply the first N.
+function VoteDots({voted=0,members=0}){
+  const n=Math.max(0,Math.min(members,24));
+  return(
+    <div className="r-dots" aria-hidden="true">
+      {Array.from({length:n},(_,i)=><span key={i} className={i<voted?"in":""}/>)}
+    </div>
+  );
+}
+
+// "$410", whole dollars, or null when there is no figure.
+const wholeDollars=n=>typeof n==="number"&&Number.isFinite(n)&&n>0?`$${Math.round(n).toLocaleString()}`:null;
+
+// What an idea is, in one line, for its ballot row.
+function ideaLine(o){
+  const t=String(o?.tagline||o?.why_this_group||"").trim();
+  return t.length>110?t.slice(0,107).trimEnd()+"…":t;
+}
+
+// Three highlights for the trip card, from what the idea itself says: where
+// you stay, what you do, what you eat. Only lines the idea carries.
+function ideaHighlights(o){
+  const c=o?.costs||{};
+  const area=o?.away?.lodging?.area||c.accommodation?.example;
+  const pick=t=>{const x=String(t||"").trim();return x?(x.length>70?x.slice(0,67).trimEnd()+"…":x):null;};
+  return [area?`Stay in ${area}`:null,pick(c.activities?.details),pick(c.food_drink?.details)].filter(Boolean).slice(0,3);
+}
+
+// The private ballot's option row: the main button selects, the chevron opens
+// the trip card.
+function OptionRow({name,line,price,kind,selected,ruledOut,disabled,onSelect,onOpen}){
+  return(
+    <div className={`r-opt${selected?" on":""}${ruledOut?" out":""}`}>
+      <button type="button" className="r-opt-main" aria-pressed={selected} disabled={disabled} onClick={onSelect}>
+        <span className="r-ring" aria-hidden="true"><i/></span>
+        <span style={{flex:1,minWidth:0,display:"flex",flexDirection:"column",gap:4}}>
+          <span className="r-opt-name">{name}</span>
+          {line&&<span className="r-small">{line}</span>}
+          <span style={{fontSize:13}}>
+            {price?`${price} each`:"Not priced yet"}{kind?<> · <span className="r-tag">{kind}</span></>:null}
+            {ruledOut?<> · <span style={{color:"var(--ink-muted)"}}>you ruled this out</span></>:null}
+          </span>
+        </span>
+      </button>
+      <button type="button" className="r-opt-chev" aria-label={`${name} details`} onClick={onOpen}><Ic.ChevR/></button>
+    </div>
+  );
+}
+
 function TripIdeas({planId,groupId,group,plan,toast,um,updateGroup,refreshGroup,saveItineraryToServer,departure,rev=0,enriching=0,enrichFailed=false,onRegenerate,onPicked}){
   const [v,setV]=useState(null);
   const [loadErr,setLoadErr]=useState(false);
   const [busy,setBusy]=useState(null);
   const [picking,setPicking]=useState(null);
   const [confirmNew,setConfirmNew]=useState(false);
+  // The ballot: which row is selected, whether this is a veto, and which
+  // idea's trip card is open (null: the ballot).
+  const [sel,setSel]=useState(null);
+  const [mode,setMode]=useState("vote");
+  const [cardIdx,setCardIdx]=useState(null);
+  const [full,setFull]=useState(false);
   const load=async()=>{
     if(!planId||isTempId(planId))return;
     try{
@@ -7212,6 +7101,8 @@ function TripIdeas({planId,groupId,group,plan,toast,um,updateGroup,refreshGroup,
   // Live while it is open: somebody else's vote, and the days of each idea
   // as they are written, arrive without anybody having to come back.
   useEffect(()=>pollWhileVisible(load,15000),[planId,rev]);
+  // Your own vote starts selected, so "Change my vote" means a change.
+  useEffect(()=>{if(v?.myVote&&sel==null)setSel(v.myVote);},[v?.myVote]);
   // Picked while this was open — by the poll, or by a bell tapped on a phone
   // that loaded before the pick. The rest of the app still has the trip as
   // undecided, so it is brought up to date once, here.
@@ -7250,7 +7141,7 @@ function TripIdeas({planId,groupId,group,plan,toast,um,updateGroup,refreshGroup,
           {v.picked?`${v.picked} it is`:"The pick is made"}
         </div>
         <div style={{fontSize:13.5,color:C.t2,lineHeight:1.6,marginBottom:14}}>
-          {v.result?.how==="price"?"The vote was a tie, so the cheaper one wins.":v.result?"It won the vote.":"The vote is closed."}
+          {v.result?"The group has chosen.":"The vote is closed."}
         </div>
         {onPicked&&<button className="bp" onClick={onPicked}>Open the trip</button>}
       </div>
@@ -7258,63 +7149,59 @@ function TripIdeas({planId,groupId,group,plan,toast,um,updateGroup,refreshGroup,
   }
   // In a runoff, only the tied ones are still in it.
   const options=(v.ideas.options||[]).filter(o=>!v.runoff||v.runoff.includes(o.title));
-  const organiser=v.organiser;
-  const counts=v.counts||{};
   // A vote is keyed by an idea's title; an evening is shown by its venues'
   // name once its days are written. One name per idea, everywhere here.
   const show=t=>shownTitle(options,t);
-  const standings=options.map(o=>`${show(o.title)} ${counts[o.title]||0}`).join(" · ");
   const closed=v.status!=="voting"||v.decided;
+  const solo=!!v.mayPick;
   // Everybody else hears "your ideas are ready" the moment they are saved,
   // while the finder's phone is still writing each one's days. For the first
   // few minutes a missing day is one on its way, not one that never comes —
   // unless this is the finder's phone and it has already said it failed.
   const foundAt=Date.parse(v.ideas.foundAt||"");
   const daysUnderWay=Number.isFinite(foundAt)&&Date.now()-foundAt<DAYS_UNDER_WAY_MS;
+  const budget=plan?.budget>0?plan.budget:null;
+  const priceOf=o=>typeof o.total_per_person==="number"?o.total_per_person:null;
+  const allFit=budget!=null&&options.length>0&&options.every(o=>priceOf(o)!=null&&priceOf(o)<=budget);
+  const name=plan?.title&&plan.title!=="Where next?"?plan.title:(night?"Your night out":"Your trip");
+  const chosen=options.find(o=>o.title===sel)||null;
 
-  // The vote shows at once — the tick and the count move under the thumb —
-  // and goes back, with a sentence saying so, if the server refuses it.
+  // Anonymous (REACH-DESIGN-REFRESH-2026-12-31): nothing here counts votes
+  // by option. The vote saves, the screen says so, and goes back if refused.
   const cast=async(o)=>{
-    if(busy||closed||isTempId(planId))return;
+    if(!o||busy||closed||isTempId(planId))return;
     setBusy(o.title);
     haptic();
-    const was=v;
     const before=v.myVote;
-    setV(x=>{
-      if(!x)return x;
-      const c={...(x.counts||{})};
-      if(before&&c[before]>0)c[before]-=1;
-      c[o.title]=(c[o.title]||0)+1;
-      return {...x,myVote:o.title,counts:c};
-    });
     try{
       const r=await fetch(`/api/plans/${planId}/vote`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({option:o.title})});
       const d=await r.json().catch(()=>({}));
       if(!r.ok)throw new Error(d.error||"");
+      setV(x=>x?{...x,myVote:o.title}:x);
       forgetNext(planId);
       toast(before?`Changed your vote to ${show(o.title)}`:`Voted for ${show(o.title)}`);
     }catch(e){
       console.error("[tripIdeas] vote failed",e);
-      setV(was);
       toast({msg:revertWords(e.message,"your vote"),warn:true});
     }
     await load();
     setBusy(null);
   };
   const veto=async(o,on)=>{
-    if(busy||closed||isTempId(planId))return;
+    if(!o||busy||closed||isTempId(planId))return;
     setBusy(o.title);
     try{
       const r=await fetch(`/api/plans/${planId}/vote`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({veto:o.title,on})});
       const d=await r.json().catch(()=>({}));
       if(!r.ok)throw new Error(d.error||"That veto didn't save — try again");
       forgetNext(planId);
+      toast(on?`Ruled out ${show(o.title)}`:`${show(o.title)} is back in`);
     }catch(e){console.error("[tripIdeas] veto failed",e);toast(e.message);}
     await load();
     setBusy(null);
   };
   const pick=async(o)=>{
-    if(picking)return;
+    if(!o||picking)return;
     setPicking(o.id);
     const ok=await pickTripIdea(o,{planId,groupId,plan,departure,updateGroup,refreshGroup,saveItineraryToServer,toast});
     if(ok)forgetNext(planId);
@@ -7322,117 +7209,168 @@ function TripIdeas({planId,groupId,group,plan,toast,um,updateGroup,refreshGroup,
     if(ok&&onPicked)onPicked();
     else if(!ok)load();
   };
-  // Where it stands, said once, for who is reading it.
-  const standing=v.everyoneVoted
-    ?(v.leader
-      ?`Everyone has voted — most votes: ${show(v.leader)}.`
-      :v.tied.length?`Everyone has voted, and it's a tie between ${namesList(v.tied.map(show))}.`:"Everyone has voted.")
-    // Who is still to vote is the faces below, not a second list of names.
-    :`${v.voted} of ${v.members} have voted.`;
   // When it closes, on the reader's own clock.
   const closes=v.closesAt?new Date(v.closesAt).toLocaleString(undefined,{weekday:"short",hour:"numeric",minute:"2-digit"}):null;
-  const when=closes?`It closes once the last vote is in, or ${closes}.`:"It closes once the last vote is in.";
-  const next=v.mayPick
-    ?(v.tied.length?"It's your call — pick the one the group goes with.":v.leader?`Pick ${show(v.leader)} to go with the vote, or any of them — it's your call.`:"Pick one when you're ready — the votes are here to help.")
-    :v.runoff
-      ?`It was a tie, so there's one more vote. ${when} If it's still a tie, the cheaper one wins.`
-    :v.myVote
-      ?`The votes so far: ${standings}. ${when} You can change your vote until then.`
-      :`Vote for the one you want. Most votes wins. ${when}`;
+  const vetoedByMe=o=>(v.myVetoes||[]).includes(o.title);
+  const countLine=!solo&&v.members>0?`${v.voted} of ${v.members} voted`:null;
+  const notes=(
+    <>
+      {enriching>0&&(
+        <p className="r-small" style={{display:"flex",alignItems:"center",gap:9}}>
+          <span style={{width:14,height:14,border:"2px solid var(--accent-ink)",borderTopColor:"transparent",borderRadius:"50%",animation:"spin .8s linear infinite"}}/>
+          Writing the days for each, so everyone can see what they're voting on…
+        </p>
+      )}
+      {enrichFailed&&enriching===0&&<p className="r-small">Couldn't write the days for some of these. They're written for whichever one is picked.</p>}
+    </>
+  );
 
-  return(
-    <div>
-      <div style={{padding:"0 20px 14px"}}>
-        <div style={{fontFamily:"var(--font-display)",fontSize:22,color:C.t1,marginBottom:6}}>
-          {voteHeading({night,undecided:plan?.destStyle==="undecided",city:plan?.destinationCity})}
+  // ── The trip card: one idea, large, opened from a row's chevron ──────────
+  if(cardIdx!=null&&options[cardIdx]){
+    const o=options[cardIdx];
+    const nm=show(o.title);
+    const price=priceOf(o);
+    const mine=v.myVote===o.title;
+    const out=vetoedByMe(o);
+    const highlights=ideaHighlights(o);
+    const fits=budget!=null&&price!=null&&price<=budget;
+    const budgetLine=budget==null||price==null
+      ?"Reach adds no fees."
+      :fits?`Fits the ${wholeDollars(budget)} budget. Reach adds no fees.`
+      :`About ${wholeDollars(price-budget)} over the ${wholeDollars(budget)} budget. Reach adds no fees.`;
+    const ways=["No","One","Two","Three","Four","Five"][options.length]||String(options.length);
+    return(
+      <div className="r-screen" style={{paddingBottom:24}}>
+        <div className="r-subhdr" style={{marginLeft:-12}}>
+          <button type="button" aria-label="Back to the ballot" onClick={()=>setCardIdx(null)}
+            style={{width:44,height:44,border:"none",background:"transparent",color:"var(--ink)",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer"}}><Ic.ChevL/></button>
+          <p style={{margin:0,flex:1,fontSize:14,fontWeight:600}}>{name}</p>
+          {countLine&&<p className="r-small">{countLine}</p>}
         </div>
-        <div style={{fontSize:13.5,color:C.t1,lineHeight:1.6,marginBottom:4}}>{standing}</div>
-        <div style={{fontSize:13,color:C.t2,lineHeight:1.6}}>{next}</div>
-        {/* One face each, ✓ voted or grey — never for which. A grey face
-            nudges that one person; the organiser can remind everyone. */}
-        {!closed&&!v.everyoneVoted&&(
-          <div style={{marginTop:10}}>
-            <WaitFaces planId={planId} kind="vote" um={um} toast={toast} organiser={!!organiser?.isYou} rev={v.voted}/>
+        <h2 className="r-h1 sm">{ways} ways to go. Tap the one you'd pick.</h2>
+        <div className="r-switch" role="group" aria-label="Trip options">
+          {options.map((x,i)=>(
+            <button key={x.id} type="button" aria-pressed={i===cardIdx} onClick={()=>{setCardIdx(i);setSel(x.title);setFull(false);}}>{show(x.title)}</button>
+          ))}
+        </div>
+        <div style={{background:"var(--surface)",borderRadius:"var(--radius-card)",overflow:"hidden",display:"flex",flexDirection:"column"}}>
+          <Banner town tall/>
+          <div style={{padding:16,display:"flex",flexDirection:"column",gap:12}}>
+            <h3 className="r-h2">{o.vibe||nm}</h3>
+            {highlights.length>0&&(
+              <ul style={{margin:0,padding:0,listStyle:"none",display:"flex",flexDirection:"column",gap:8}}>
+                {highlights.map((h,i)=><li key={i} style={{display:"flex",alignItems:"center",gap:10,fontSize:14}}><Ic.Tick/>{h}</li>)}
+              </ul>
+            )}
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-end",gap:12}}>
+              <div style={{display:"flex",flexDirection:"column",gap:2}}>
+                <span style={{fontFamily:"var(--font-display)",fontSize:34,lineHeight:1,fontWeight:600,color:"var(--accent-ink)"}}>{wholeDollars(price)||"—"}</span>
+                {/* An estimate: nobody has rung a hotel yet (CLAUDE.md). */}
+                <span className="r-small">per person, all in · estimated</span>
+              </div>
+              {!solo&&<div style={{flexShrink:0,display:"flex",alignItems:"center",gap:6,fontSize:13}}><Ic.Lock/>Your vote is anonymous</div>}
+            </div>
+            <p className="r-small">{budgetLine}</p>
+            <button type="button" className="r-link" aria-expanded={full} onClick={()=>setFull(f=>!f)}>
+              {full?"Hide the details":"See everything in this trip"}
+            </button>
+          </div>
+        </div>
+        {full&&(
+          <div style={{margin:"0 -20px"}}>
+            <TripIdeaCard trip={{...o,displayTitle:nm}} highlight={mine} nightOut={night}
+              startDate={plan?.startDate} endDate={night?plan?.startDate:plan?.endDate}
+              groupSize={(group?.memberIds||[]).length} enriching={enriching}
+              noDaysNote={enriching>0||(daysUnderWay&&!enrichFailed)?"Days are being written — check back shortly.":"The days get written for whichever one is picked."}/>
           </div>
         )}
-        <div style={{fontSize:12,color:C.t3,marginTop:10,lineHeight:1.5}}>
-          Shown as counts — Reach never lists who voted for or vetoed which.
-        </div>
-        {enriching>0&&(
-          <div style={{display:"flex",alignItems:"center",gap:9,marginTop:10,fontSize:12.5,color:C.t2}}>
-            <div style={{width:14,height:14,border:`2px solid ${C.accentText}`,borderTopColor:"transparent",borderRadius:"50%",animation:"spin .8s linear infinite"}}/>
-            Writing the days for each, so everyone can see what they're voting on…
-          </div>
-        )}
-        {enrichFailed&&enriching===0&&(
-          <div style={{fontSize:12.5,color:C.t2,marginTop:10}}>
-            ⚠️ Couldn't write the days for some of these. They're written for whichever one is picked.
+        {!closed&&(
+          <div style={{display:"flex",flexDirection:"column",gap:4}}>
+            {solo
+              ?<button type="button" className="r-btn-p" disabled={!!picking} onClick={()=>pick(o)}>{picking===o.id?"Picking…":`Go with ${nm}`}</button>
+              :<button type="button" className="r-btn-p" disabled={!!busy||mine||out} onClick={()=>cast(o)}>
+                {busy===o.title?"Saving…":mine?"This is your vote":`Vote for ${nm}`}
+              </button>}
+            {!solo&&v.vetoesAvailable&&(
+              <button type="button" className="r-btn-q" disabled={!!busy||mine} onClick={()=>veto(o,!out)}>
+                {out?"Bring this one back":"Veto this one"}
+              </button>
+            )}
           </div>
         )}
       </div>
+    );
+  }
 
-      {options.map(o=>{
-        const mine=v.myVote===o.title;
-        const vetoed=(v.myVetoes||[]).includes(o.title);
-        const n=counts[o.title]||0;
-        const x=(v.vetoes||{})[o.title]||0;
-        return(
-          <TripIdeaCard key={o.id} trip={{...o,displayTitle:show(o.title)}} highlight={mine} nightOut={night}
-            startDate={plan?.startDate} endDate={night?plan?.startDate:plan?.endDate}
-            groupSize={(group?.memberIds||[]).length} enriching={enriching}
-            noDaysNote={enriching>0||(daysUnderWay&&!enrichFailed)?"Days are being written — check back shortly.":"The days get written for whichever one is picked."}>
-            <div style={{padding:"14px 18px"}}>
-              <div style={{fontSize:12.5,color:C.t2,marginBottom:10}}>
-                {plural(n,"vote")}{x>0?` · ${plural(x,"veto","vetoes")}`:""}{v.leader===o.title?" · most votes":""}
-              </div>
-              {!closed&&(
-                <div style={{display:"flex",gap:8,marginBottom:v.mayPick?8:0}}>
-                  {v.vetoesAvailable&&(
-                    <button disabled={!!busy||mine} onClick={()=>veto(o,!vetoed)}
-                      style={{flex:1,padding:"12px 8px",borderRadius:12,border:"1px solid rgba(239,68,68,.4)",
-                        background:vetoed?"rgba(239,68,68,.18)":"rgba(239,68,68,.08)",color:C.red,fontSize:13,fontWeight:600,
-                        cursor:busy||mine?"default":"pointer",opacity:mine?.5:1}}>
-                      {busy===o.title?"…":vetoed?"Vetoed · undo":"Veto"}
-                    </button>
-                  )}
-                  {/* Not beside your own veto: voting for what you just ruled
-                      out is a contradiction to offer. "Vetoed · undo" is the
-                      way back. */}
-                  {!vetoed&&<button disabled={!!busy||mine} onClick={()=>cast(o)}
-                    style={{flex:1,padding:"12px 8px",borderRadius:12,border:"1px solid "+(mine?C.accentText:C.border),
-                      background:mine?C.accentDim:"none",color:mine?C.accentText:C.t2,fontSize:13,fontWeight:600,
-                      cursor:busy||mine?"default":"pointer"}}>
-                    {mine?"✓ Your vote":v.myVote?"Change vote to this":"Vote for this"}
-                  </button>}
-                </div>
-              )}
-              {v.mayPick&&!closed&&(
-                <button className="bp" disabled={!!picking} onClick={()=>pick(o)}>
-                  {picking===o.id?"Picking…":`Pick ${show(o.title)}`}
-                </button>
-              )}
-            </div>
-          </TripIdeaCard>
-        );
-      })}
-      {ideasShowClimate(options)&&<ClimateCitation style={{padding:"0 20px 14px"}}/>}
-
-      {v.mayRegenerate&&!closed&&onRegenerate&&(
-        <div style={{padding:"0 20px 40px"}}>
-          {confirmNew?(
-            <div style={{padding:14,background:C.amberDim,border:`1px solid ${C.amber}`,borderRadius:14}}>
-              <div style={{fontSize:13,color:C.t1,lineHeight:1.5,marginBottom:10}}>
-                Three different ideas replace these for everyone, and everybody's votes and vetoes are cleared.
-              </div>
-              <div style={{display:"flex",gap:8}}>
-                <button className="bp" style={{flex:1}} onClick={()=>{setConfirmNew(false);onRegenerate();}}>Get three different ideas</button>
-                <button className="bs" style={{flex:1}} onClick={()=>setConfirmNew(false)}>Keep these</button>
-              </div>
-            </div>
-          ):(
-            <button className="bs" style={{width:"100%"}} onClick={()=>setConfirmNew(true)}>↺ Get three different ideas</button>
+  // ── The private ballot ───────────────────────────────────────────────────
+  const vetoing=mode==="veto";
+  const heading=solo?"Pick the one you want."
+    :vetoing?"Rule one out. Nobody sees who."
+    :v.runoff?"It's close. Pick one again."
+    :"Pick one. Your vote is anonymous.";
+  const subline=solo?(allFit?"All three fit your budget.":"Tap a trip to see what's in it.")
+    :v.runoff?`One more vote between these.${closes?` It closes ${closes}.`:""} The group only sees the winning trip.`
+    :"The group only sees the winning trip.";
+  const primary=solo
+    ?<button type="button" className="r-btn-p" disabled={!chosen||!!picking} onClick={()=>pick(chosen)}>
+        {picking?"Picking…":chosen?`Go with ${show(chosen.title)}`:"Pick a trip"}
+      </button>
+    :vetoing
+      ?<button type="button" className="r-btn-p" disabled={!chosen||!!busy||chosen?.title===v.myVote} onClick={()=>veto(chosen,!vetoedByMe(chosen))}>
+          {!chosen?"Choose one to rule out":vetoedByMe(chosen)?`Bring back ${show(chosen.title)}`:`Rule out ${show(chosen.title)}`}
+        </button>
+      :<button type="button" className="r-btn-p" disabled={!chosen||!!busy||chosen.title===v.myVote||vetoedByMe(chosen)} onClick={()=>cast(chosen)}>
+          {busy?"Saving…":v.myVote?(chosen&&chosen.title!==v.myVote?"Change my vote":"Your vote is in"):"Cast my vote"}
+        </button>;
+  return(
+    <div className="r-screen" style={{paddingBottom:24}}>
+      <div className="r-subhdr">
+        <p style={{margin:0,flex:1,fontSize:14,fontWeight:600}}>{name}</p>
+        {countLine&&<p className="r-small">{countLine}</p>}
+      </div>
+      <div style={{display:"flex",flexDirection:"column",gap:8}}>
+        <h2 className="r-h1 sm">{heading}</h2>
+        <p className="r-sub">{subline}</p>
+      </div>
+      {notes}
+      <div style={{display:"flex",flexDirection:"column",gap:10}}>
+        {options.map((o,i)=>(
+          <OptionRow key={o.id} name={show(o.title)} line={ideaLine(o)} price={wholeDollars(priceOf(o))} kind={o.kind||null}
+            selected={sel===o.title} ruledOut={vetoedByMe(o)} disabled={closed}
+            onSelect={()=>setSel(o.title)} onOpen={()=>{setCardIdx(i);setSel(o.title);setFull(false);}}/>
+        ))}
+      </div>
+      {!solo&&(
+        <p className="r-small" style={{display:"flex",alignItems:"center",gap:8}}>
+          <Ic.Lock/>{allFit?"Votes stay private. All three fit the budget.":"Votes stay private."}
+        </p>
+      )}
+      {!solo&&!v.runoff&&closes&&<p className="r-small">It closes once the last vote is in, or {closes}.</p>}
+      {ideasShowClimate(options)&&<ClimateCitation/>}
+      {!closed&&(
+        <div style={{display:"flex",flexDirection:"column",gap:4,marginTop:4}}>
+          {primary}
+          {!solo&&v.vetoesAvailable&&(
+            <button type="button" className="r-btn-q" onClick={()=>setMode(vetoing?"vote":"veto")}>
+              {vetoing?"Back to voting":"Rule one out instead"}
+            </button>
           )}
         </div>
+      )}
+      {v.mayRegenerate&&!closed&&onRegenerate&&(
+        confirmNew?(
+          <div style={{padding:14,background:C.amberDim,border:`1px solid ${C.amber}`,borderRadius:16}}>
+            <p style={{fontSize:13,color:"var(--ink)",lineHeight:1.5,margin:"0 0 10px"}}>
+              Three different ideas replace these for everyone, and everybody's votes and vetoes are cleared.
+            </p>
+            <div style={{display:"flex",gap:8}}>
+              <button className="bs" style={{flex:1}} onClick={()=>setConfirmNew(false)}>Keep these</button>
+              <button className="bs" style={{flex:1}} onClick={()=>{setConfirmNew(false);onRegenerate();}}>Get three new ones</button>
+            </div>
+          </div>
+        ):(
+          <button type="button" className="r-btn-q" style={{color:"var(--ink-muted)"}} onClick={()=>setConfirmNew(true)}>Get three different ideas</button>
+        )
       )}
     </div>
   );
@@ -8287,9 +8225,6 @@ function GroupTripScreen({onBack,groupId,groups,updateGroup,toast,push,userLocat
         if(wp.status==="voting"){
           return(
             <div style={{flex:1,overflowY:"auto",paddingBottom:30}}>
-              <div style={{fontSize:12.5,color:C.t3,margin:"0 20px 8px"}}>
-                {tripName(wp)}{wp.dates?` · ${wp.dates}`:""}
-              </div>
               {error&&(
                 <div style={{margin:"0 20px 12px",padding:"11px 13px",background:C.amberDim,border:`1px solid ${C.amber}`,
                   borderRadius:14,fontSize:12.5,color:C.t1,lineHeight:1.5}}>
@@ -12453,8 +12388,9 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
     if(fresh)setVoteView(fresh);
     else setVoteView(v=>heldVote&&v===heldVote?null:v);
   };
-  const votesCast=Object.values(plan?.votes||{}).reduce((a,b)=>a+b,0);
-  useEffect(()=>{loadVote();},[planId,plan?.status,votesCast]);
+  // Anonymous: how many have voted, never by option (lib/vote-anon.ts).
+  const votesCast=typeof plan?.votedCount==="number"?plan.votedCount:0;
+  useEffect(()=>{loadVote();},[planId,plan?.status,votesCast,plan?.myVote]);
   // After a hotel or flight is swapped, or anything else changes what is
   // next: the rows and the total both moved, and so did the answer.
   const refreshBookings=async()=>{
@@ -12558,7 +12494,7 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
         const data=await r.json();
         if(data.participants?.length)updateGroup(groupId,g=>({...g,plans:g.plans.map(p=>p.id===planId?{...p,participants:data.participants}:p)}));
         // Update vote tally from server
-        if(data.votes)updateGroup(groupId,g=>({...g,plans:g.plans.map(p=>p.id===planId?{...p,votes:data.votes,myVote:data.myVote}:p)}));
+        if(typeof data.votedCount==="number")updateGroup(groupId,g=>({...g,plans:g.plans.map(p=>p.id===planId?{...p,votedCount:data.votedCount,myVote:data.myVote}:p)}));
         if(data.myVote)setMyVote(data.myVote);
         // Update itinerary
         if(data.itinerary)updateGroup(groupId,g=>({...g,plans:g.plans.map(p=>p.id===planId?{...p,itinerary:itemsFromRows(data.itinerary,data.plan?{startDate:data.plan.start_date,endDate:data.plan.end_date}:{startDate:p.startDate,endDate:p.endDate})}:p)}));
@@ -12765,7 +12701,8 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
   const timing=tripTiming({startDate:plan.startDate,endDate:plan.endDate},today());
 
   const tIc={flight:"✈️",hotel:"🏨",activity:"🎯",restaurant:"🍽️",transport:"🚗"};
-  const totalV=Object.values(plan.votes||{}).reduce((a,b)=>a+b,0);
+  // How many have voted — the count only (votes are anonymous).
+  const totalV=typeof voteView?.voted==="number"?voteView.voted:(plan.votedCount||0);
 
   // Votes open when everyone's in. The server refuses early votes outright;
   // this stops somebody tapping a card that is about to be refused, and says
@@ -12778,9 +12715,8 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
   const nightPlan=plan?.type==="restaurant";
   const voteWait=waitingFor(prefs,me,{votes:true,night:nightPlan});
   const daysWait=waitingFor(prefs,me,{night:nightPlan});
-  // The vote's own state, where it was read (GET /vote): the vetoes on each
-  // option and mine, the organiser, a tie.
-  const vetoCounts=voteView?.vetoes||{};
+  // The vote's own state, where it was read (GET /vote): my vetoes, the
+  // organiser, and — once everyone has voted — the winner or a tie.
   const myVetoes=voteView?.myVetoes||[];
 
   // Changeable until the vote closes — the server takes a second vote as a
@@ -12797,16 +12733,9 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
     // up by one for as long as the screen was open.
     haptic();
     const before=myVote;
-    // Moving a vote takes one off the old option as it adds one to the new.
-    const moved=(votes,from,to)=>{
-      const v={...votes};
-      if(from&&v[from]>0)v[from]-=1;
-      if(to)v[to]=(v[to]||0)+1;
-      return v;
-    };
+    // Anonymous: no count moves on the screen, only your own vote.
     setVoteBusy(opt);
     setMyVote(opt);
-    updateGroup(groupId,g=>({...g,plans:g.plans.map(p=>p.id===planId?{...p,votes:moved(p.votes||{},before,opt)}:p)}));
     const ok=castVoteOnServer?await castVoteOnServer(planId,opt):true;
     setVoteBusy(null);
     if(ok){
@@ -12817,7 +12746,6 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
     // castVoteOnServer has already said what went wrong. Put the screen back
     // the way it was so it agrees with what it just told them.
     setMyVote(before);
-    updateGroup(groupId,g=>({...g,plans:g.plans.map(p=>p.id===planId?{...p,votes:moved(p.votes||{},opt,before)}:p)}));
   };
 
   // "I won't do this one", on an option put to the group — POST /vote takes
@@ -13796,26 +13724,29 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
               </div>
             )}
             {votingOpen&&(()=>{
-              // Said as the group's decision, not the organiser's, so nobody
-              // has to carry the choice on their own.
-              const ranked=Object.entries(plan.votes||{}).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]);
-              const tied=ranked.length>1&&ranked[1][1]===ranked[0][1]?ranked.filter(x=>x[1]===ranked[0][1]).map(x=>x[0]):[];
-              const everyone=totalV>=plan.participants.length;
+              // Anonymous (REACH-DESIGN-REFRESH-2026-12-31): how many have
+              // voted while it is open; once everyone has, the winner — or,
+              // on a level vote, the options the organiser settles between.
+              const members=voteView?.members||plan.participants.length;
+              const everyone=!!voteView?.everyoneVoted;
+              const tied=voteView?.tied||[];
+              const winner=voteView?.winner||null;
               const open=plan.status==="voting";
               const orgName=voteView?.organiser?.name||String(um?.[plan.createdBy]?.name||"").trim().split(/\s+/)[0]||null;
-              const tie=everyone&&open?tieWords({tied,organiserIsMe:organiserHere,organiserName:orgName}):null;
+              const tie=everyone&&open&&tied.length>1?tieWords({tied,organiserIsMe:organiserHere,organiserName:orgName}):null;
               return(
                 <>
-                  <div style={{fontSize:13,color:C.t2,marginBottom:18,lineHeight:1.55}}>
-                    {!open&&plan.options.length===1
-                      ?`The group is going with ${plan.options[0]}.`
-                      :tie
-                      ?tie
-                      :everyone
-                      ?(!ranked.length?"Everyone's voted.":`The group picked ${ranked[0][0]} — ${ranked[0][1]} of ${plan.participants.length}.`)
-                      :plan.participants.length-totalV===1
-                        ?"One vote away."
-                        :`${totalV} of ${plan.participants.length} voted.`}
+                  <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:18}}>
+                    {open&&!everyone&&!soloTrip&&<VoteDots voted={totalV} members={members}/>}
+                    <div style={{fontSize:13,color:"var(--ink-muted)",lineHeight:1.55}}>
+                      {!open&&plan.options.length===1
+                        ?`The group is going with ${plan.options[0]}.`
+                        :tie
+                        ?tie
+                        :everyone
+                        ?(winner?`The group picked ${winner}.`:"Everyone's voted.")
+                        :`${totalV} of ${members} have voted. Votes are anonymous.`}
+                    </div>
                   </div>
                   {/* The tie is the organiser's to settle, between the tied
                       options only. Picking one locks the plan in with it. */}
@@ -13826,15 +13757,6 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
                           {voteBusy===opt?"Settling…":`Go with ${opt}`}
                         </button>
                       ))}
-                    </div>
-                  )}
-                  {/* A plan could sit needing one vote for a week with no way
-                      to tell anyone. One face each, ✓ voted or grey: a grey
-                      face nudges that person, and the organiser can remind
-                      everyone. */}
-                  {!everyone&&open&&!soloTrip&&(
-                    <div style={{marginBottom:18}}>
-                      <WaitFaces planId={planId} kind="vote" um={um} toast={toast} organiser={organiserHere} rev={totalV}/>
                     </div>
                   )}
                 </>
@@ -13874,43 +13796,26 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
               </div>
             )}
             {plan.options.map(opt=>{
-              const v=plan.votes[opt]||0; const pct=totalV>0?(v/totalV)*100:0; const mine=myVote===opt;
-              // Counted as trip ideas count them: how many, never whose.
-              const x=vetoCounts[opt]||0;
+              const mine=myVote===opt;
               const vetoed=myVetoes.includes(opt);
               const canVote=votingOpen&&plan.status==="voting";
               return(
-                <div key={opt} style={{background:mine?C.accentDim:C.s2,border:`2px solid ${mine?C.accentText:C.border}`,borderRadius:16,padding:16,marginBottom:10,opacity:votingOpen?1:.55,transition:"all .15s"}}>
-                  <div style={{display:"flex",justifyContent:"space-between",marginBottom:8,gap:10}}>
-                    <div style={{fontFamily:"var(--font-display)",fontSize:20,color:C.t1,minWidth:0}}>{opt}</div>
-                    <div style={{fontSize:13,fontWeight:600,color:mine?C.accentText:C.t2,flexShrink:0}}>
-                      {v} vote{v!==1?"s":""}{x>0?` · ${plural(x,"veto","vetoes")}`:""}
-                    </div>
-                  </div>
-                  <div className="pb-t" style={{marginBottom:10}}><div className="pb-f" style={{width:`${pct}%`}}/></div>
-                  {/* Closed: the box above already says who it waits on, once —
-                      the greyed card says the rest. A line on every card
-                      repeated it (no redundancy). */}
+                <div key={opt} className={`r-opt${mine?" on":""}${vetoed?" out":""}`} style={{marginBottom:10,opacity:votingOpen?1:.55,flexDirection:"column",padding:16,gap:10}}>
+                  <div className="r-opt-name" style={{minWidth:0}}>{opt}</div>
                   {!votingOpen?null:canVote?(
                     <div style={{display:"flex",gap:8}}>
+                      {!vetoed&&<button className="bs" style={{flex:1,minHeight:44}} disabled={!!voteBusy||mine} onClick={()=>castVote(opt)}>
+                        {mine?"Your vote":myVote?"Change my vote to this":"Vote for this"}
+                      </button>}
+                      {/* Not beside your own vote; "Bring it back" undoes a veto. */}
                       {voteView?.vetoesAvailable&&!mine&&(
-                        <button disabled={!!voteBusy} onClick={()=>vetoOption(opt,!vetoed)}
-                          style={{flex:1,padding:"10px 8px",borderRadius:12,border:"1px solid rgba(239,68,68,.4)",
-                            background:vetoed?"rgba(239,68,68,.18)":"rgba(239,68,68,.08)",color:C.red,fontSize:13,fontWeight:600,
-                            cursor:voteBusy?"default":"pointer"}}>
-                          {voteBusy===opt?"…":vetoed?"Vetoed · undo":"Veto"}
+                        <button className="r-btn-q" style={{flex:1}} disabled={!!voteBusy} onClick={()=>vetoOption(opt,!vetoed)}>
+                          {voteBusy===opt?"…":vetoed?"Bring it back":"Veto"}
                         </button>
                       )}
-                      {/* Not beside your own veto — "Vetoed · undo" is the way back. */}
-                      {!vetoed&&<button disabled={!!voteBusy||mine} onClick={()=>castVote(opt)}
-                        style={{flex:1,padding:"10px 8px",borderRadius:12,border:"1px solid "+(mine?C.accentText:C.border),
-                          background:mine?C.accentDim:"none",color:mine?C.accentText:C.t2,fontSize:13,fontWeight:600,
-                          cursor:voteBusy||mine?"default":"pointer"}}>
-                        {mine?"✓ Your vote":myVote?"Change vote to this":"Vote for this"}
-                      </button>}
                     </div>
                   ):mine?(
-                    <div style={{fontSize:12,color:C.accentText,fontWeight:500}}>✓ Your vote</div>
+                    <div style={{fontSize:13,color:"var(--accent-ink)",fontWeight:600}}>Your vote</div>
                   ):null}
                 </div>
               );
@@ -17341,7 +17246,7 @@ export default function ReachApp({realUser,onSignOut}={}){
     // the practicals, then the trip reasons, then the ticket URL. Each
     // showed once after generating and vanished on the next load.
     itinerary:itemsFromRows(p.itinerary,{startDate:p.start_date,endDate:p.end_date}),
-    votes:p.votes||{},
+    votedCount:typeof p.votedCount==="number"?p.votedCount:0,
     options:p.vote_options||[],
     accommodation:p.accommodation,
     vibe:p.vibe,
@@ -17662,8 +17567,7 @@ export default function ReachApp({realUser,onSignOut}={}){
       }
       // What's next for it has changed: Home and the group must not answer from the cached reads.
       forgetNext(planId);
-      const plan=groups.flatMap(g=>g.plans.map(p=>({...p,groupName:g.name}))).find(p=>p.id===planId);
-      if(plan)notifyGroupUpdate(plan.groupName,`${firstNameOf(user,"Someone")} voted for ${option}`);
+      // No "X voted for Y" notice anywhere: votes are anonymous.
       return true;
     }catch(e){
       console.error("[vote] failed",e);
@@ -17794,8 +17698,8 @@ export default function ReachApp({realUser,onSignOut}={}){
   const tabs=[
     {id:"home",label:"Home",Icon:Ic.Home},
     {id:"discover",label:"Discover",Icon:Ic.Compass},
-    {id:"groups",label:"Groups",Icon:Ic.Users},
-    {id:"profile",label:"Profile",Icon:Ic.User},
+    {id:"groups",label:"Trips",Icon:Ic.Trips},
+    {id:"profile",label:"You",Icon:Ic.User},
   ];
 
   return(
