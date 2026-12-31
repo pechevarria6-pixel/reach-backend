@@ -134,8 +134,9 @@ test.describe('Two people, one group', () => {
     expect([403, 404]).toContain(demo.status);
   });
 
-  test('B sees the QA group on their own Groups screen', async () => {
-    await B.page.locator('.nb-btn', { hasText: 'Groups' }).first().click();
+  test('B sees the QA group on their own Trips screen', async () => {
+    // The tab reads "Trips" since REACH-DESIGN-REFRESH-2026-12-31.
+    await B.page.locator('.nb-btn', { hasText: /^(Trips|Groups)$/ }).first().click();
     await expect(B.page.getByText('QA test group').first()).toBeVisible({ timeout: 20000 });
   });
 

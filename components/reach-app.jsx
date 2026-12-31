@@ -1384,7 +1384,16 @@ function HomeScreen({groups,um,push,toast,loading,loadFailed,onRetry,user,setTab
     if(active)trackEvent("checkout_state_shown",{state:active.na.state,cta:ctaId(active.na.cta),screen:"home"},{planId:active.plan.id,groupId:active.plan.group?.id});
   },[shownKey]);
   const doNext=async(a)=>{
-    const changed=await runNextCta(a.na.cta,{na:a.na,screen:"home",planId:a.plan.id,groupId:a.plan.group?.id,push,toast,goToProfileSection});
+    // A vote on saved ideas is the ballot screen, not a tab: straight there,
+    // one tap, rather than via the plan's overview.
+    const local=c=>{
+      if(c?.kind==="navigate"&&c.route?.params?.initialTab==="vote"&&a.plan.hasIdeas){
+        push("groupTrip",{groupId:a.plan.group?.id,planId:a.plan.id});
+        return false;
+      }
+      return undefined;
+    };
+    const changed=await runNextCta(a.na.cta,{na:a.na,screen:"home",planId:a.plan.id,groupId:a.plan.group?.id,push,toast,goToProfileSection,local});
     if(changed)forgetNext(a.plan.id);
   };
   // How many have voted, for the dots: anonymous counts only (lib/vote-anon.ts).
