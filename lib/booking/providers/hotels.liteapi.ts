@@ -294,8 +294,12 @@ export const liteApiHotels: BookingProvider = {
     // Somebody has to be staying in the room. With no travellers named this
     // used to read .firstName off undefined and throw; the honest answer is
     // that a hotel cannot be booked for nobody.
-    const lead = req.travelers?.[0];
-    if (!lead || !lead.firstName || !lead.lastName) {
+    // The room goes under the first traveller with a full name — not
+    // necessarily whoever is listed first (approval only asks that somebody
+    // can be named; 2027-01-01 live test).
+    const named = (req.travelers ?? []).filter(t => t?.firstName?.trim() && t?.lastName?.trim());
+    const lead = named[0];
+    if (!lead) {
       return {
         vertical: 'hotel', mode: 'native', status: 'failed', provider: 'liteapi',
         error: 'We need the name of whoever the room is under before this can be booked.',
@@ -341,7 +345,7 @@ export const liteApiHotels: BookingProvider = {
         // person: numbering every traveller named a fourth room in a
         // booking of two.
         guests: occupancyOf(req).map((_, room) => {
-          const t = req.travelers[room] ?? lead;
+          const t = named[room] ?? lead;
           return { occupancyNumber: room + 1, firstName: t.firstName, lastName: t.lastName, email: t.email };
         }),
       }),

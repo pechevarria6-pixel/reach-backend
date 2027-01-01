@@ -147,7 +147,14 @@ export function travellersMissing(vertical: string, people: Person[], today = ne
       }, today).length > 0 || !(p.email ?? '').trim();
     }
     return !(p.firstName ?? '').trim() || !(p.lastName ?? '').trim() || !(p.email ?? '').trim();
-  }).map(p => p.name);
+  }).map(p => p.name).filter((_, __, missing) => {
+    // A stay (or anything not a flight) is booked under ONE named guest, with
+    // each room falling back to them (hotels.liteapi.ts). So it waits only
+    // when nobody at all can be named — not on every member's surname, which
+    // held a group's hotel back on the 2027-01-01 live test.
+    if (vertical === 'flight') return true;
+    return missing.length === people.length;
+  });
 }
 
 /**

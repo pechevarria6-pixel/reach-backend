@@ -49,3 +49,13 @@ test('Discover never promises Reach confirms, and never ends without a link', ()
 test('the night-out prompt never asks for a table Reach books', () => {
   assert.doesNotMatch(read('app/api/trips/generate/route.ts'), /"booking": "reach" if it takes reservations/);
 });
+
+test('a stay waits only when nobody can be named; a flight still needs everyone', async () => {
+  const { travellersMissing } = await import('../../lib/booking/approval.ts');
+  const full = { name: 'Pat', firstName: 'Pat', lastName: 'Lee', email: 'p@x.com' };
+  const half = { name: 'Sam', firstName: 'Sam', lastName: '', email: 's@x.com' };
+  assert.deepEqual(travellersMissing('hotel', [full, half] as never), []);
+  assert.deepEqual(travellersMissing('hotel', [half] as never), ['Sam']);
+  assert.ok(travellersMissing('flight', [full, half] as never).includes('Sam'));
+  assert.match(read('lib/booking/providers/hotels.liteapi.ts'), /const lead = named\[0\]/);
+});
