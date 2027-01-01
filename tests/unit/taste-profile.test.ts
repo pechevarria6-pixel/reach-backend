@@ -170,7 +170,8 @@ const town = (name: string, lat: number, lng: number): Candidate =>
 const held = (counts: Record<string, number>): Holdings => ({ counts, floor: false });
 const raleigh = town('Raleigh', 35.7804, -78.6391);
 const potterton = town('Potterton', 35.0, -80.0);
-const plainfield = town('Plainfield', 35.3, -80.2);
+// More than SAME_AREA_MILES from Potterton, so each is its own card.
+const plainfield = town('Plainfield', 35.75, -79.75);
 const cands = [raleigh, potterton, plainfield];
 const hs = new Map<string, Holdings>([
   [raleigh.key, held({ 'places to eat|restaurant': 200, 'live music|music venue': 20 })],

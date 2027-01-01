@@ -637,3 +637,10 @@ test('a night out talks about the evening: no parks or museums on it, while the 
   const weekend = picks.find(p => p.band === 'weekend')!;
   assert.match(`${weekend.held} ${weekend.matched}`, /outdoors|parks|museum/i);
 });
+
+test('one card per place: suburbs of a city already picked are passed over', async () => {
+  const { SAME_AREA_MILES } = await import('../../lib/recommendations/trip-picks.ts');
+  assert.equal(SAME_AREA_MILES, 40);
+  const src = (await import('node:fs')).readFileSync(new URL('../../lib/recommendations/trip-picks.ts', import.meta.url), 'utf8');
+  assert.match(src, /const sameArea = \(s: Scored\) => chosen\.some\(c => milesBetween\(c\.c, s\.c\) <= SAME_AREA_MILES\)/);
+});

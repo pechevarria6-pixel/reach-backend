@@ -1196,6 +1196,9 @@ function nightsFor(band: Band, abroad: boolean, miles: number): number {
  * then the next best of any band. Deterministic — the same rows give the
  * same cards — with ties settled by name.
  */
+/** Two candidates this close are one place to go, not two. */
+export const SAME_AREA_MILES = 40;
+
 export function pickTrips(
   candidates: Candidate[],
   holdings: Map<string, Holdings>,
@@ -1256,9 +1259,18 @@ export function pickTrips(
   if (nightTop) chosen.push(nightTop);
   // Then a weekend and a flight, taking turns, so four cards are a mix and
   // not three drives because the state happens to be well mapped.
-  const queues = [weekends, aways];
-  for (let round = 0; chosen.length < max && queues.some(q => q.length > round); round++) {
-    for (const q of queues) if (q[round] && chosen.length < max) chosen.push(q[round]);
+  // One card per place: Alexandria, Ashburn and Washington were three
+  // "weekends" on one screen (live check, 2027-01-01) — one metro, near
+  // identical venue counts. A candidate within SAME_AREA_MILES of one
+  // already chosen is the same trip and is passed over.
+  const sameArea = (s: Scored) => chosen.some(c => milesBetween(c.c, s.c) <= SAME_AREA_MILES);
+  const queues = [weekends, aways].map(q => [...q]);
+  while (chosen.length < max && queues.some(q => q.length)) {
+    for (const q of queues) {
+      while (q.length && sameArea(q[0])) q.shift();
+      const next = q.shift();
+      if (next && chosen.length < max) chosen.push(next);
+    }
   }
 
   const picks = chosen.slice(0, max).map(s => toPick(s, person, { party, tier, group }));
