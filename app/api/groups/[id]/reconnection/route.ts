@@ -6,7 +6,7 @@
 // skip is stored as answer 'skipped', so the question is not asked again and
 // the readout can say how many people declined rather than losing them.
 //
-// GET  → 200 { ask: boolean, answer: string | null, available: boolean }
+// GET  → 200 { ask: boolean, answer: string | null, answeredOn: YYYY-MM-DD | null, available: boolean }
 //        available is false while the events table is not there: the
 //        question is not asked when its answer has nowhere to go.
 // POST { answer } → 200 { answer, already: boolean }
@@ -32,9 +32,14 @@ async function earlier(ctx: Ctx) {
   const { data, error } = await ctx.db.from('events').select('props, created_at')
     .eq('name', EVENT).eq('group_id', ctx.groupId).eq('user_id', ctx.user.id)
     .order('created_at', { ascending: true }).limit(1);
-  if (error) return { error, missing: tableMissing(error, 'events'), answer: null };
+  if (error) return { error, missing: tableMissing(error, 'events'), answer: null, answeredOn: null };
   const props = (data?.[0]?.props ?? null) as { answer?: unknown } | null;
-  return { error: null, missing: false, answer: data?.length ? String(props?.answer ?? 'skipped') : null };
+  return {
+    error: null, missing: false, answer: data?.length ? String(props?.answer ?? 'skipped') : null,
+    // The day it was given, so a screen can say "In October you said…"
+    // rather than present an old answer as today's.
+    answeredOn: data?.length && data[0].created_at ? String(data[0].created_at).slice(0, 10) : null,
+  };
 }
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
@@ -45,7 +50,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     console.error('[reconnection] could not read an earlier answer', { groupId: params.id, code: prior.error.code });
     return NextResponse.json({ error: 'Could not check that just now.' }, { status: 503 });
   }
-  return NextResponse.json({ ask: !prior.missing && prior.answer === null, answer: prior.answer, available: !prior.missing });
+  return NextResponse.json({ ask: !prior.missing && prior.answer === null, answer: prior.answer, answeredOn: prior.answeredOn ?? null, available: !prior.missing });
 }
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {

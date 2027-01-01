@@ -65,6 +65,7 @@ import Sheet from "@/components/Sheet";
 import { haptic, prefersReducedMotion, revertWords } from "@/lib/feel";
 import { createUndoQueue, UNDO_MS } from "@/lib/undo";
 import { away as awayOf } from "@/lib/away";
+import { nextMoment, momentWords } from "@/lib/moments";
 
 // ─── Design tokens ───────────────────────────────────────────────────────
 // The single source of truth for colour. Anything hardcoded in a style block
@@ -1409,6 +1410,35 @@ function HomeScreen({groups,um,push,toast,loading,loadFailed,onRetry,user,setTab
     return()=>{on=false;};
   },[votingId]);
 
+  // At most one Moment (lib/moments.ts): a US long weekend three to eight
+  // weeks out, for a group with nothing on it. Every word is something Reach
+  // holds; with nothing to say truthfully there is no card.
+  const moment=mounted?nextMoment({
+    today:todayISO,country:userLocation?.country||null,
+    groups:groups.map(g=>({id:g.id,name:g.name,memberCount:(g.memberIds||[]).length,
+      plans:(g.plans||[]).map(p=>({status:p.status,startDate:p.startDate,endDate:p.endDate,title:p.title,type:p.type}))})),
+  }):null;
+  const momentKey=moment?`${moment.holiday.key}:${moment.holiday.start}:${moment.group.id}`:"";
+  // The reader's own reconnection answer, dated — read only when Reach holds
+  // no earlier trip for the group, the line it would otherwise use.
+  const [own,setOwn]=useState(null);
+  useEffect(()=>{
+    setOwn(null);
+    if(!moment||moment.lastTrip||isTempId(moment.group.id))return;
+    let on=true;
+    fetch(`/api/groups/${moment.group.id}/reconnection`).then(r=>r.ok?r.json():null).then(d=>{
+      if(on&&d)setOwn({answer:d.answer??null,answeredOn:d.answeredOn??null});
+    }).catch(e=>console.error("[home] could not read the reconnection answer",e));
+    return()=>{on=false;};
+  },[momentKey]);
+  const momentSaid=moment?momentWords(moment,todayISO,own):null;
+  const planMoment=()=>{
+    if(!moment)return;
+    push("createPlan",{fresh:true,defaultGroupId:moment.group.id,seed:{
+      planName:`${moment.holiday.name} weekend`,planType:"weekend",
+      startDate:moment.holiday.start,endDate:moment.holiday.end,
+    }});
+  };
   const greeting=mounted?`${hour<12?"Good morning":hour<17?"Good afternoon":"Good evening"}${firstNameOf(user,"")?`, ${firstNameOf(user)}`:""}`:"";
   const place=userLocation?.city||null;
   const startNew=e=>{
@@ -1490,6 +1520,15 @@ function HomeScreen({groups,um,push,toast,loading,loadFailed,onRetry,user,setTab
           {active.na.cta
             ?<button type="button" className="r-btn-p" onClick={()=>doNext(active)}>{ctaLabel(active.na.cta.label)}</button>
             :<button type="button" className="r-btn-p" onClick={()=>push("planDetail",{planId:active.plan.id,groupId:active.plan.group?.id})}>Open the trip</button>}
+        </div>
+      )}
+      {momentSaid&&(
+        <div className="r-card2">
+          <div style={{display:"flex",flexDirection:"column",gap:3}}>
+            <p style={{margin:0,fontSize:15,fontWeight:600}}>{momentSaid.title}</p>
+            <p className="r-small">{momentSaid.line}</p>
+          </div>
+          <button type="button" className="r-link" onClick={planMoment} aria-label={`See ideas for ${moment.holiday.name} weekend with ${moment.group.name}`}>See ideas</button>
         </div>
       )}
       {active&&more>0&&(
@@ -1642,7 +1681,7 @@ function PlaceLine({userLocation,setPlaceOverride,toast,prefix,fallback,hint}){
             <div key={i} {...pressable}
               onClick={()=>{
                 const label=h.label.split(",")[0].trim();
-                setPlaceOverride({lat:h.lat,lng:h.lng,city:label,formatted:label});
+                setPlaceOverride({lat:h.lat,lng:h.lng,city:label,formatted:label,country:h.country||null});
                 setPicking(false);setQuery("");setHits([]);
                 toast&&toast("Showing "+label);
               }}
@@ -8531,8 +8570,8 @@ function CreatePlanFlow({onBack,replace,groups,updateGroup,um,toast,defaultGroup
   const [allKinds,setAllKinds]=useState(!evening);
   const [eventDate,setEventDate]=useState("");
   const [eventTime,setEventTime]=useState("");
-  const [startDate,setStartDate]=useState("");
-  const [endDate,setEndDate]=useState("");
+  const [startDate,setStartDate]=useState(seed?.startDate||"");
+  const [endDate,setEndDate]=useState(seed?.endDate||"");
   const [vibe,setVibe]=useState(null);
   const [dest,setDest]=useState(null);
   const [cuisine,setCuisine]=useState(null);
@@ -17120,7 +17159,7 @@ export default function ReachApp({realUser,onSignOut}={}){
             const state=geo.state||"";
             // Find nearest major airport (simplified - use city)
             const airport=getNearestAirport(city,state);
-            setUserLocation({lat,lng,city,state,airport,formatted:city?city+(state?", "+state:""):null,source:"device"});
+            setUserLocation({lat,lng,city,state,airport,country:geo.country||null,formatted:city?city+(state?", "+state:""):null,source:"device"});
           }else{
             setUserLocation({lat,lng,city:null,airport:null,source:"device"});
           }
@@ -17153,7 +17192,7 @@ export default function ReachApp({realUser,onSignOut}={}){
       if(!hit)return;                      // an unrecognised city is not a point.
       const lat=Number(hit.lat), lng=Number(hit.lng);
       if(!Number.isFinite(lat)||!Number.isFinite(lng))return;
-      setUserLocation({lat,lng,city,airport:who?.homeAirport||null,formatted:city,source:"home"});
+      setUserLocation({lat,lng,city,airport:who?.homeAirport||null,country:hit.country||null,formatted:city,source:"home"});
     }catch(e){
       // No location rather than a wrong one. The screen asks, which is the
       // honest end of the chain.
