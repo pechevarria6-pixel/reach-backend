@@ -7197,6 +7197,47 @@ function TripIdeas({planId,groupId,group,plan,toast,um,updateGroup,refreshGroup,
   useEffect(()=>pollWhileVisible(load,15000),[planId,rev]);
   // Your own vote starts selected, so "Change my vote" means a change.
   useEffect(()=>{if(v?.myVote&&sel==null)setSel(v.myVote);},[v?.myVote]);
+  // Every idea fully planned before anyone votes. The days used to be written
+  // only by the finder's phone, in the background, so a closed app left the
+  // group three ideas with nothing planned behind them (owner, 2027-01-01).
+  // Three minutes after the ideas came, whoever opens this claims each idea
+  // still without days (POST /vote {ideaDays}) and writes them; the server
+  // saves them onto the idea (attachDays), and everyone sees them on the poll.
+  const [filling,setFilling]=useState(0);
+  const fillingFor=useRef(null);
+  useEffect(()=>{
+    const ideas=v?.ideas;
+    if(!ideas||v.decided||v.status!=="voting"||enriching>0||!planId||isTempId(planId))return;
+    if(fillingFor.current===ideas.set)return;
+    const found=Date.parse(ideas.foundAt||"");
+    if(Number.isFinite(found)&&Date.now()-found<3*60*1000)return;
+    const missing=(ideas.options||[]).filter(o=>!(o.itinerary||[]).length);
+    if(!missing.length)return;
+    fillingFor.current=ideas.set;
+    const night=ideas.mode==="night"||plan?.type==="restaurant";
+    (async()=>{
+      let wrote=0;
+      await Promise.all(missing.map(async o=>{
+        try{
+          const c=await fetch(`/api/plans/${planId}/vote`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ideaDays:o.id})});
+          const cd=await c.json().catch(()=>({}));
+          if(!c.ok||!cd.yours)return;
+          setFilling(n=>n+1);
+          const r=await fetch("/api/trips/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+            groupId,startDate:plan?.startDate||null,endDate:night?(plan?.startDate||null):(plan?.endDate||null),
+            detailTripId:o.id,planId,
+            tripData:{destination:o.destination,vibe:o.vibe,costs:o.costs,city:o.city,country_code:o.country_code},
+            mode:night?"night":"trip",nightPrefs:{},
+            departureCity:departure?.city||null,departureAirport:departure?.airport||null,
+          })});
+          if(r.ok)wrote++;
+          else console.error("[tripIdeas] could not write the days of an idea",{idea:o.id,status:r.status});
+        }catch(e){console.error("[tripIdeas] could not write the days of an idea",{idea:o.id},e);}
+      }));
+      setFilling(0);
+      if(wrote)load();
+    })();
+  },[v?.ideas?.set,v?.status,enriching]);
   // Picked while this was open — by the poll, or by a bell tapped on a phone
   // that loaded before the pick. The rest of the app still has the trip as
   // undecided, so it is brought up to date once, here.
@@ -7312,7 +7353,7 @@ function TripIdeas({planId,groupId,group,plan,toast,um,updateGroup,refreshGroup,
   const countLine=!solo&&v.members>0?`${v.voted} of ${v.members} voted`:null;
   const notes=(
     <>
-      {enriching>0&&(
+      {(enriching>0||filling>0)&&(
         <p className="r-small" style={{display:"flex",alignItems:"center",gap:9}}>
           <span style={{width:14,height:14,border:"2px solid var(--accent-ink)",borderTopColor:"transparent",borderRadius:"50%",animation:"spin .8s linear infinite"}}/>
           Writing the days for each, so everyone can see what they're voting on…

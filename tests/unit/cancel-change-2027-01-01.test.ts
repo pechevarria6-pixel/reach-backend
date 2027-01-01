@@ -42,3 +42,14 @@ test('every booked flight and stay offers Change and Cancel, with the refund sho
   assert.match(undo, /What comes back is up to the hotel's cancellation policy\./);
   assert.match(undo, /Cancelled — pick another option below/);
 });
+
+test('ideas never stay unplanned: whoever opens the ballot writes the days still missing', () => {
+  const app = read('components/reach-app.jsx');
+  const ballot = app.slice(app.indexOf('function TripIdeas('), app.indexOf('\nfunction ', app.indexOf('function TripIdeas(') + 10));
+  assert.match(ballot, /body:JSON\.stringify\(\{ideaDays:o\.id\}\)/);
+  assert.match(ballot, /detailTripId:o\.id,planId,/);
+  assert.match(ballot, /Date\.now\(\)-found<3\*60\*1000/, 'the finder\'s phone gets the first three minutes');
+  const route = read('app/api/plans/[planId]/vote/route.ts');
+  assert.match(route, /claimOnceOutcome\(ctx\.db, planId, ctx\.user\.id, 'idea_days_written', `\$\{planId\}:\$\{ideas\.set\}:\$\{ideaId\}:\$\{window\}`\)/);
+  assert.match(route, /if \(!idea \|\| hasDays\) return NextResponse\.json\(\{ yours: false \}\)/);
+});

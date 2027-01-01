@@ -38,8 +38,9 @@ export async function POST(req: NextRequest, { params }: { params: { planId: str
   const ctx = await requirePlanMember(params.planId);
   if (isFail(ctx)) return ctx.error;
 
-  const body = await req.json().catch(() => ({})) as { option?: unknown; veto?: unknown; on?: unknown; writeDays?: unknown };
+  const body = await req.json().catch(() => ({})) as { option?: unknown; veto?: unknown; on?: unknown; writeDays?: unknown; ideaDays?: unknown };
   if (body.writeDays === true) return claimDays(ctx);
+  if (typeof body.ideaDays === 'string' && body.ideaDays) return claimIdeaDays(ctx, body.ideaDays);
   const vetoing = typeof body.veto === 'string' && body.veto.length > 0;
   const option = vetoing ? String(body.veto) : (typeof body.option === 'string' ? body.option : '');
   if (!option) return NextResponse.json({ error: 'option is required' }, { status: 400 });
@@ -144,6 +145,27 @@ async function claimDays(ctx: { db: import('@supabase/supabase-js').SupabaseClie
   const won = await claimOnceOutcome(ctx.db, planId, ctx.user.id, 'vote_days_written', `${planId}:${ideas.set}`);
   const idea = ideas.options.find(o => o.title === ideas.result?.title) ?? null;
   return NextResponse.json({ yours: won === 'first' && !!idea, idea });
+}
+
+/**
+ * Whose phone writes one idea's days. They used to be written only by the
+ * phone of whoever found the ideas, in the background; if that phone closed,
+ * the group voted on three ideas with nothing planned behind them (owner,
+ * 2027-01-01). Now whoever opens the ballot and finds an idea without days
+ * claims it and writes them. The claim is keyed to a 15-minute window, so an
+ * idea whose writer went away is picked up again by the next person to look.
+ */
+async function claimIdeaDays(ctx: { db: import('@supabase/supabase-js').SupabaseClient; user: { id: string }; plan: unknown }, ideaId: string) {
+  const plan = ctx.plan as PlanRow;
+  const ideas = readIdeas(plan.trip_options);
+  if (!ideas || plan.destination_style !== 'undecided' || plan.status !== 'voting') return NextResponse.json({ yours: false });
+  const idea = ideas.options.find(o => o.id === ideaId) ?? null;
+  const hasDays = Array.isArray((idea as { itinerary?: unknown[] } | null)?.itinerary) && ((idea as { itinerary: unknown[] }).itinerary.length > 0);
+  if (!idea || hasDays) return NextResponse.json({ yours: false });
+  const planId = String(plan.id);
+  const window = Math.floor(Date.now() / (15 * 60 * 1000));
+  const won = await claimOnceOutcome(ctx.db, planId, ctx.user.id, 'idea_days_written', `${planId}:${ideas.set}:${ideaId}:${window}`);
+  return NextResponse.json({ yours: won === 'first', idea: won === 'first' ? idea : null });
 }
 
 async function veto(db: import('@supabase/supabase-js').SupabaseClient, planId: string, userId: string, option: string, on: boolean) {
