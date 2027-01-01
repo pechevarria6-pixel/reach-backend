@@ -48,8 +48,19 @@ export async function POST(req: NextRequest) {
     .from('payments').select('stripe_payment_intent_id, status').eq('plan_id', body.plan_id).eq('user_id', user.id).eq('status', 'succeeded').single();
   if (existing) return NextResponse.json({ error: 'Already paid' }, { status: 409 });
 
-  // Get or create Stripe customer
+  // Get or create Stripe customer. A customer saved while Stripe was in test
+  // mode does not exist in live mode (and the other way round): Stripe
+  // answers resource_missing, and a fresh one is made in the mode in use.
   let customerId = user.stripe_customer_id;
+  if (customerId) {
+    try { await stripe.customers.retrieve(customerId); }
+    catch (e) {
+      if ((e as { code?: string })?.code === 'resource_missing') {
+        console.error('[payments] the saved Stripe customer is not in this mode — making a new one', { user: user.id });
+        customerId = null;
+      } else throw e;
+    }
+  }
   if (!customerId) {
     const customer = await stripe.customers.create({
       email: user.email, name: user.name || undefined,
