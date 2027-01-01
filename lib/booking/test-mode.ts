@@ -28,15 +28,24 @@ export function providerKeyMode(provider: unknown, env: Record<string, string | 
 }
 
 /** Whether a booking row is a test booking — stamped, or its provider's key says so. */
-export function isTestBooking(row: { provider?: unknown; detail?: unknown }, env: Record<string, string | undefined> = process.env): boolean {
+export function isTestBooking(row: { provider?: unknown; detail?: unknown; response_payload?: unknown }, env: Record<string, string | undefined> = process.env): boolean {
+  const r = row.response_payload as { reach_test_mode?: unknown } | null | undefined;
+  if (r && typeof r === 'object' && r.reach_test_mode === true) return true;
+  // Rows stamped on 2027-01-01 carried it in detail; still honoured.
   const d = row.detail as { test_mode?: unknown } | null | undefined;
   if (d && typeof d === 'object' && d.test_mode === true) return true;
   return providerKeyMode(row.provider, env) === 'test';
 }
 
-/** The detail to store on a confirmed booking: the provider's own, plus the stamp when on a test key. */
-export function stampedDetail(detail: unknown, provider: unknown, env: Record<string, string | undefined> = process.env): unknown {
-  if (providerKeyMode(provider, env) !== 'test') return detail ?? null;
-  const base = detail && typeof detail === 'object' ? detail as Record<string, unknown> : {};
-  return { ...base, test_mode: true };
+/**
+ * The provider's raw answer to store on a confirmed booking, stamped when it
+ * was made on a test key. The stamp lives in response_payload, never in
+ * `detail`: detail is often the line the screen shows (a hotel's name and
+ * room), and stamping it there replaced that text with {"test_mode":true}
+ * on the live pay-and-book test.
+ */
+export function stampedPayload(raw: unknown, provider: unknown, env: Record<string, string | undefined> = process.env): unknown {
+  if (providerKeyMode(provider, env) !== 'test') return raw ?? null;
+  const base = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : { raw: raw ?? null };
+  return { ...base, reach_test_mode: true };
 }

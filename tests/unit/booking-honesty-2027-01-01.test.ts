@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { honestMode, itemFromRow } from '../../lib/contracts/itinerary-item.ts';
-import { isTestBooking, stampedDetail } from '../../lib/booking/test-mode.ts';
+import { isTestBooking, stampedPayload } from '../../lib/booking/test-mode.ts';
 import { bookingTracker } from '../../lib/plan-steps.ts';
 const read = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 
@@ -30,10 +30,11 @@ test('a booking made on a test key says so, and keeps saying so after live keys 
   assert.equal(isTestBooking({ provider: 'duffel', detail: null }, testEnv), true);
   assert.equal(isTestBooking({ provider: 'liteapi', detail: null }, testEnv), true);
   assert.equal(isTestBooking({ provider: 'duffel', detail: null }, liveEnv), false);
-  const stamped = stampedDetail({ seat: '12A' }, 'duffel', testEnv) as Record<string, unknown>;
-  assert.deepEqual(stamped, { seat: '12A', test_mode: true });
-  assert.equal(isTestBooking({ provider: 'duffel', detail: stamped }, liveEnv), true, 'stamped: still a test after the switch');
-  assert.match(read('app/api/bookings/[id]/approve/route.ts'), /detail: stampedDetail\(/);
+  const stamped = stampedPayload({ orderId: 'x' }, 'duffel', testEnv) as Record<string, unknown>;
+  assert.deepEqual(stamped, { orderId: 'x', reach_test_mode: true });
+  assert.equal(isTestBooking({ provider: 'duffel', detail: 'Cambria · 2 nights', response_payload: stamped }, liveEnv), true, 'stamped: still a test after the switch');
+  assert.match(read('app/api/bookings/[id]/approve/route.ts'), /response_payload: stampedPayload\(/);
+  assert.match(read('app/api/bookings/[id]/approve/route.ts'), /detail: result\.detail \|\| booking\.detail \|\| null,/, 'detail is never stamped');
   assert.match(read('app/api/bookings/route.ts'), /test_mode: isTestBooking\(b\)/);
   assert.match(read('components/reach-app.jsx'), /it\.raw\?\.test_mode\?chip\(it\.st==="confirmed"\?"Test booking — not real":"Test price — not real","red"\)/);
 });
