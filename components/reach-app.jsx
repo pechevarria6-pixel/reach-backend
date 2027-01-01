@@ -1553,6 +1553,15 @@ function HomeScreen({groups,um,push,toast,loading,loadFailed,onRetry,user,setTab
         </div>
       )}
       {active&&planInput(false)}
+      {/* Picked for you: trips scored from what this person likes (their
+          quiz and taste profile, /api/recommendations/trips). The owner
+          asked for them back on Home (2027-01-01), under the one next step
+          rather than in place of it. Full width, as it draws its own gutters. */}
+      {!(groups.length===0&&(loading||loadFailed))&&(
+        <div style={{margin:"4px -20px 0"}}>
+          <TripPicks push={push} userLocation={userLocation} toast={toast} groups={groups}/>
+        </div>
+      )}
       {draft&&(
         <button type="button" className="r-link" onClick={()=>push("createPlan",{})}>
           Pick up your {draft.typeLabel} · Step {draft.step}{draft.totalSteps?` of ${draft.totalSteps}`:""}

@@ -249,3 +249,9 @@ test('ideas are priced for the trip\'s own budget when the request names none', 
   assert.match(gen, /planBudget = Math\.round\(Number\(row\.budget_cents\) \/ 100\)/);
   assert.match(gen, /return budgetPerPerson\s*\|\| planBudget\s*\|\|/);
 });
+
+test('Home shows trips picked from what the person likes, under the one next step', () => {
+  const home = fn('HomeScreen');
+  assert.match(home, /<TripPicks push=\{push\} userLocation=\{userLocation\} toast=\{toast\} groups=\{groups\}\/>/);
+  assert.ok(home.indexOf('<TripPicks') > home.indexOf('className="r-card"'), 'below the active trip card');
+});
