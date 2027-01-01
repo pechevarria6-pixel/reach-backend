@@ -19,10 +19,12 @@ import { isOrderId } from '@/lib/booking/duffel-map';
 import { requirePlanMember, isFail } from '@/lib/auth';
 import { createServerClient } from '@/lib/supabase';
 import { cancelDuffelOrder } from '@/lib/booking/providers/flights.duffel';
+import { cancelLiteapiBooking } from '@/lib/booking/providers/hotels.liteapi';
 import { tableProviderNamed } from '@/lib/booking/registry';
 import { cancelStep, reserveUnknown, type TableRow } from '@/lib/booking/tables/flow';
 import { supabaseTableStore } from '@/lib/reservations/reserve-store';
 import { report } from '@/lib/report';
+import { isOrganiser } from '@/lib/trip-vote';
 
 /** What each lane can undo, and what to say when it cannot. */
 const CANNOT: Record<string, string> = {
@@ -81,6 +83,43 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     // The restaurant's link and number are on the plan already; Reach took no money for a table.
     const { handoff: _handoff, ...body } = a.body;
     return NextResponse.json(a.status === 200 ? { refundCents: 0, currency: 'USD', ...body } : body, { status: a.status });
+  }
+
+  // A flight or a room Reach bought is everybody's money, so cancelling it is
+  // the organiser's (or a solo traveller's). Anyone on the trip may still ask
+  // what it would give back.
+  if (confirm && (booking.vertical === 'flight' || booking.vertical === 'hotel')) {
+    const { count } = await db.from('group_members').select('user_id', { count: 'exact', head: true }).eq('group_id', (ctx.plan as { group_id?: string }).group_id ?? '');
+    const solo = (count ?? 0) <= 1;
+    if (!solo && !isOrganiser({ role: ctx.role, createdBy: (ctx.plan as { created_by?: string | null }).created_by ?? null, userId: ctx.user.id })) {
+      return NextResponse.json({ error: 'Whoever set this trip up can cancel it. Ask them, or suggest it on the plan.' }, { status: 403 });
+    }
+  }
+
+  // A room Reach booked is cancelled with LiteAPI, the same two steps
+  // (2027-01-01: Reach used to be able to book a room and not unbook it).
+  if (booking.vertical === 'hotel' && booking.provider === 'liteapi' && booking.mode === 'native' && booking.provider_ref) {
+    const result = await cancelLiteapiBooking(String(booking.provider_ref), { confirm });
+    if (result.status === 'failed') {
+      console.error('[cancel] the hotel refused', { id: params.id, confirm, error: result.error });
+      return NextResponse.json({ error: result.error ?? 'That room could not be cancelled.' }, { status: 502 });
+    }
+    if (result.status === 'quoted') {
+      return NextResponse.json({
+        status: 'quoted',
+        // Only a figure the hotel's policy gave; absent means its policy decides.
+        ...(typeof result.refundCents === 'number' ? { refundCents: result.refundCents } : { refundUnknown: true }),
+        currency: result.currency ?? 'USD', paidCents: booking.price_cents ?? null,
+      });
+    }
+    const { error: marked } = await db.from('bookings')
+      .update({ status: 'cancelled', updated_at: new Date().toISOString() }).eq('id', params.id);
+    if (marked) {
+      console.error('[cancel] the hotel cancelled it and the row still says otherwise', { id: params.id, code: marked.code });
+      return NextResponse.json({ status: 'cancelled', refundCents: result.refundCents ?? null, currency: result.currency ?? 'USD',
+        warning: 'It is cancelled with the hotel, but we could not update your plan — it may still show as booked.' });
+    }
+    return NextResponse.json({ status: 'cancelled', refundCents: result.refundCents ?? null, currency: result.currency ?? 'USD' });
   }
 
   // Only Duffel can be undone from here today. Saying which lane cannot,

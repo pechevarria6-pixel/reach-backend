@@ -14266,6 +14266,61 @@ function overBudgetCents(shareCents,budgetDollars){
 // Where else a stay or a flight can be booked, when Reach's one provider for
 // it has refused. Searches, prefilled with the trip's place, days and party —
 // never a claim about what is available there.
+
+// Cancel or change a flight or a stay Reach booked (2027-01-01: Reach could
+// book and not unbook). Two steps: what it would give back, read from the
+// airline or the hotel — never assumed — then the cancellation, only when
+// pressed again. "Change" is the same cancellation, then the line is priced
+// again so a different option can be chosen.
+function BookingUndo({line,toast,onChanged}){
+  const [state,setState]=useState(null); // null | {busy} | {quoted,change} | {error}
+  const id=line?.id;
+  const kind=line?.vertical;
+  // Only a flight or a stay Reach itself booked, and only once it is booked.
+  const offered=line?.st==="confirmed"&&line?.mode==="native"&&(kind==="flight"||kind==="hotel");
+  const ask=async(confirm,change)=>{
+    setState({busy:true,change});
+    try{
+      const r=await fetchWithin(`/api/bookings/${id}/cancel`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(confirm?{confirm:true}:{})},70000,"the cancellation");
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok){setState({error:d.error||"That could not be cancelled just now. It is still booked.",change});return;}
+      if(d.status==="quoted"){setState({quoted:d,change});return;}
+      setState(null);
+      toast(d.warning||(change?"Cancelled — pick another option below":"Cancelled"));
+      await onChanged?.();
+    }catch(e){
+      console.error("[booking] the cancellation did not answer",{id},e);
+      setState({error:confirm?"We didn't hear back, so it may be cancelled. Check again in a minute before booking anything else.":"We didn't hear back. Nothing was cancelled — try again.",change});
+    }
+  };
+  if(!offered)return null;
+  const what=kind==="flight"?"these flights":"this room";
+  const money=c=>`$${(Math.round(c)/100).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}`;
+  const btn={background:"none",border:"1px solid var(--line-strong)",color:"var(--ink)",fontSize:12.5,fontWeight:600,padding:"7px 12px",borderRadius:999,cursor:"pointer",minHeight:36};
+  if(state?.quoted){
+    const q=state.quoted;
+    const back=typeof q.refundCents==="number"?`You'd get back ${money(q.refundCents)}${q.paidCents?` of ${money(q.paidCents)}`:""}.`:"What comes back is up to the hotel's cancellation policy.";
+    return(
+      <div style={{marginTop:8,padding:"10px 12px",border:"1px solid var(--line)",borderRadius:12,background:"var(--surface)"}}>
+        <div style={{fontSize:13,color:"var(--ink)",lineHeight:1.5,marginBottom:8}}>{back} Cancel {what}{state.change?" and choose another":""}?</div>
+        <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+          <button style={btn} onClick={()=>setState(null)}>Keep it</button>
+          <button style={{...btn,color:C.red,borderColor:C.red}} onClick={()=>ask(true,state.change)}>{state.change?"Cancel and change":"Cancel it"}</button>
+        </div>
+      </div>
+    );
+  }
+  return(
+    <div style={{marginTop:8}}>
+      {state?.error&&<div style={{fontSize:12.5,color:C.red,marginBottom:6,lineHeight:1.45}}>{state.error}</div>}
+      <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+        <button style={btn} disabled={!!state?.busy} onClick={()=>ask(false,true)}>{state?.busy&&state.change?"Checking…":"Change"}</button>
+        <button style={btn} disabled={!!state?.busy} onClick={()=>ask(false,false)}>{state?.busy&&!state.change?"Checking…":"Cancel"}</button>
+      </div>
+    </div>
+  );
+}
+
 function bookElsewhere(row,plan,party){
   if(!row)return [];
   if(row.vertical==="hotel"){
@@ -15330,7 +15385,7 @@ function CheckoutScreenV2({onBack,replace,planId,groupId,groups,um,updateGroup,t
           {lines.filter(it=>!isYours(it)&&it.st!=="failed").map((it,i)=>(<div key={i} style={{display:"flex",alignItems:"center",gap:12,padding:"10px 4px"}}>
             <span style={{fontSize:20}}>{it.icon}</span>
             <div style={{flex:1}}><div style={{fontSize:14,color:C.t1,fontWeight:600}}>{it.l}</div>
-              {it.d?<div style={{fontSize:12,color:C.t2}}>{it.d}</div>:null}</div>
+              {it.d?<div style={{fontSize:12,color:C.t2}}>{it.d}</div>:null}<BookingUndo line={it} toast={toast} onChanged={()=>{setPhase("loading");load();}}/></div>
             {/* Every status that was not "confirmed" or "pending" used to fall
                 through to "Booked \u2713" in green — so a booking that FAILED, or
                 was cancelled, told somebody it was booked. On the screen after
@@ -15465,7 +15520,7 @@ function CheckoutScreenV2({onBack,replace,planId,groupId,groups,um,updateGroup,t
               );
             })()}
             {it.d?<div style={{fontSize:12,color:C.t2}}>{it.d}</div>:null}
-            <HoldToggle bookingId={it.id} status={it.st} toast={toast} onChanged={load}/></div>
+            <HoldToggle bookingId={it.id} status={it.st} toast={toast} onChanged={load}/><BookingUndo line={it} toast={toast} onChanged={()=>{setPhase("loading");load();}}/></div>
           {/* Same fall-through as the success screen had: anything that was
               not confirmed or awaiting_approval read "We're on it", so a
               booking that had already failed claimed somebody was working on

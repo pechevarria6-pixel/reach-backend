@@ -371,3 +371,69 @@ export const liteApiHotels: BookingProvider = {
     };
   },
 };
+
+// ─── Cancelling a room ───────────────────────────────────────────────────
+// Reach could book a room and not unbook it (booking audit, 2027-01-01).
+// Two steps, like a flight (cancelDuffelOrder): first what the hotel's own
+// policy gives back — read from the booking, never assumed — then, only when
+// asked for by name, the cancellation itself.
+//
+// GET  /bookings/{id}  → the booking, with its price and cancellation policy
+// PUT  /bookings/{id}  → cancels it; the answer says the status and, where
+//                        the hotel gives one, the refund
+//
+// A refund is only ever stated from a figure LiteAPI returned. Where it gave
+// none, refundCents is left out and the screen says the hotel's policy
+// decides — a guessed refund is a promise about somebody else's money.
+
+type Policy = { cancelTime?: string; amount?: number | string; currency?: string; type?: string };
+
+/** The refund the policy allows now, in cents, or null when it cannot be read. */
+export function refundFromPolicy(b: Record<string, any>, now = new Date()): { refundCents: number | null; currency: string; refundable: boolean | null } {
+  const currency = String(b?.currency ?? b?.price?.currency ?? 'USD');
+  const totalRaw = b?.price ?? b?.totalAmount ?? b?.total ?? b?.amount;
+  const total = Number(typeof totalRaw === 'object' && totalRaw ? totalRaw.amount ?? totalRaw.total : totalRaw);
+  const cp = b?.cancellationPolicies ?? b?.cancellationPolicy ?? {};
+  const tag = String(cp?.refundableTag ?? b?.refundableTag ?? '').toUpperCase();
+  if (tag === 'NRFN') return { refundCents: 0, currency, refundable: false };
+  if (!Number.isFinite(total) || total <= 0) return { refundCents: null, currency, refundable: tag === 'RFN' ? true : null };
+  const infos: Policy[] = Array.isArray(cp?.cancelPolicyInfos) ? cp.cancelPolicyInfos : [];
+  // A fee applies once its time has passed; the largest such fee stands.
+  const fee = infos
+    .filter(p => p?.cancelTime && new Date(p.cancelTime).getTime() <= now.getTime())
+    .reduce((m, p) => Math.max(m, Number(p.amount) || 0), 0);
+  return { refundCents: Math.max(0, Math.round((total - fee) * 100)), currency, refundable: tag === 'RFN' ? true : tag ? false : null };
+}
+
+export async function cancelLiteapiBooking(bookingId: string, opts: { confirm?: boolean } = {}): Promise<import('../types.ts').CancelResult> {
+  if (!KEY()) return { status: 'failed', error: 'Hotels are not configured for this deployment.' };
+  if (!/^[A-Za-z0-9_-]{4,64}$/.test(bookingId)) return { status: 'failed', error: "That isn't a booking number the hotel system knows." };
+  try {
+    if (!opts.confirm) {
+      const got = await liteFetch(`/bookings/${encodeURIComponent(bookingId)}`);
+      const b = got?.data ?? got ?? {};
+      const status = String(b?.status ?? '').toUpperCase();
+      if (status.startsWith('CANCEL')) return { status: 'cancelled', refundCents: 0, currency: String(b?.currency ?? 'USD'), raw: got };
+      const r = refundFromPolicy(b);
+      return { status: 'quoted', ...(r.refundCents !== null ? { refundCents: r.refundCents } : {}), currency: r.currency, raw: { refundable: r.refundable } };
+    }
+    const done = await liteFetch(`/bookings/${encodeURIComponent(bookingId)}`, { method: 'PUT', body: JSON.stringify({}) });
+    const d = done?.data ?? done ?? {};
+    const status = String(d?.status ?? '').toUpperCase();
+    if (!status.startsWith('CANCEL')) {
+      console.error('[liteapi] cancel answered without cancelling', { bookingId, status: status || null });
+      return { status: 'failed', error: 'The hotel did not confirm the cancellation. It is still booked.', raw: done };
+    }
+    const refund = Number(d?.refund_amount ?? d?.refundAmount ?? d?.refund?.amount);
+    return {
+      status: 'cancelled',
+      ...(Number.isFinite(refund) ? { refundCents: Math.round(refund * 100) } : {}),
+      currency: String(d?.currency ?? 'USD'),
+      raw: done,
+    };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error('[liteapi] cancellation failed', { bookingId, error: msg.slice(0, 200) });
+    return { status: 'failed', error: 'The hotel could not cancel this just now. It is still booked — try again in a moment.' };
+  }
+}
