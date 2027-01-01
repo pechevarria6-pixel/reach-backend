@@ -5,8 +5,8 @@
 // their own vetoes) and the status. No per-option counts, no leader, no tie,
 // no list of who has or has not voted.
 //
-// Once everyone has voted, only the winner — until the owner decides whether
-// the totals are shown (open question 1). A level vote on a set place names
+// Once everyone has voted, only the winner: the owner decided (2027-01-01)
+// that totals are never shown, after the vote as well. A level vote on a set place names
 // the options level at the top, because the organiser settles it.
 //
 // Every response that reaches a member goes through this, so a new field

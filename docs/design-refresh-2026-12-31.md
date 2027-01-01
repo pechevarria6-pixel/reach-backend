@@ -91,7 +91,8 @@ and `BRAND` now point at the same tokens.
   strip (no feeds). Discover and Trips still carry their content.
 - **Runoff ballots** show which ideas are still in a runoff (the list to vote
   on), which says those were level. Necessary for "the trip is chosen only by
-  vote"; flagged for the owner's open question 1.
+  vote". The owner decided only the winner is ever shown (2027-01-01); the
+  runoff list stays, as the ballot itself.
 - **Playbook budget bands** (`lib/playbooks.ts`, `saver/fair/stretch`) are a
   city playbook's price ranges, not trip options, stored in saved playbooks;
   renaming them would orphan saved data. Not shown to members.
@@ -108,3 +109,9 @@ and `BRAND` now point at the same tokens.
   are named to them.
 - **The ballot's header** sits under the group screen's own back header, so
   there is one back control, not two.
+
+## 5. Owner decisions (2027-01-01)
+
+1. After everyone has voted, the group sees **only the winning trip** — never
+   the totals. This is what `lib/vote-anon.ts` already does.
+2. The theme control keeps **three choices: Match device, Light, Dark**.

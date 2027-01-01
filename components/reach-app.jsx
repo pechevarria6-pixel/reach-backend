@@ -16599,9 +16599,8 @@ function ProfileScreen({toast,user,onSignOut,theme,themeChoice,chooseTheme,push,
         right={<Ic.ChevR/>} onClick={()=>setSection("payment")}/>
 
       <div style={{padding:"16px 20px 6px"}}><span className="sl">Appearance</span></div>
-      {/* One control, three choices. The wording is an open question for the
-          owner (REACH-DESIGN-REFRESH-2026-12-31); until answered: Match
-          device, Light, Dark. */}
+      {/* One control, three choices: Match device, Light, Dark — the owner's
+          wording, confirmed 2027-01-01 (REACH-DESIGN-REFRESH-2026-12-31). */}
       <div style={{margin:"0 20px 16px"}}>
         <div role="radiogroup" aria-label="Theme" className="seg3">
           {THEME_OPTIONS.map(o=>{
