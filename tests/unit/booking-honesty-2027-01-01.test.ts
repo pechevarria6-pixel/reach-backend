@@ -35,7 +35,7 @@ test('a booking made on a test key says so, and keeps saying so after live keys 
   assert.equal(isTestBooking({ provider: 'duffel', detail: stamped }, liveEnv), true, 'stamped: still a test after the switch');
   assert.match(read('app/api/bookings/[id]/approve/route.ts'), /detail: stampedDetail\(/);
   assert.match(read('app/api/bookings/route.ts'), /test_mode: isTestBooking\(b\)/);
-  assert.match(read('components/reach-app.jsx'), /it\.raw\?\.test_mode\?chip\("Test booking — not real","red"\)/);
+  assert.match(read('components/reach-app.jsx'), /it\.raw\?\.test_mode\?chip\(it\.st==="confirmed"\?"Test booking — not real":"Test price — not real","red"\)/);
 });
 
 test('Discover never promises Reach confirms, and never ends without a link', () => {

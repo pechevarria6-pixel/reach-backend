@@ -14529,7 +14529,18 @@ function CheckoutScreenV2({onBack,replace,planId,groupId,groups,um,updateGroup,t
     const boot=(pk)=>{
       try{
         const stripe=window.Stripe(pk);
-        const elements=stripe.elements({clientSecret,appearance:{theme:"night",variables:{colorPrimary:C.accent,borderRadius:"12px"}}});
+        // Stripe draws its own box and cannot read CSS variables, so the theme's
+        // colours are read off the page as values, and the box follows the
+        // theme showing (it was fixed dark, on the light theme too).
+        const css=window.getComputedStyle(document.documentElement);
+        const tok=(n,f)=>(css.getPropertyValue(n)||"").trim()||f;
+        const dark=document.documentElement.getAttribute("data-theme")==="dark";
+        const elements=stripe.elements({clientSecret,appearance:{theme:dark?"night":"stripe",variables:{
+          colorPrimary:tok("--primary",dark?"#E3B755":"#14213D"),
+          colorBackground:tok("--surface",dark?"#1A2A4F":"#FFFFFF"),
+          colorText:tok("--ink",dark?"#FBF3DC":"#14213D"),
+          borderRadius:"16px",fontFamily:"Inter, system-ui, sans-serif",
+        }}});
         // Bank first, card one tap away (lib/contribution-method.ts, P1): the
         // member pays the same either way, and the trip keeps the difference
         // in fees. Methods the payment does not offer are simply not shown.
@@ -15313,7 +15324,7 @@ function CheckoutScreenV2({onBack,replace,planId,groupId,groups,um,updateGroup,t
                 was cancelled, told somebody it was booked. On the screen after
                 a real card payment, that is the worst thing the app could say.
                 Each state now says what it is, and only one of them is green. */}
-            {it.st?chip(BOOKING_STATE[it.st]?.label||"Not booked",BOOKING_STATE[it.st]?.tone||"plain"):null}{it.raw?.test_mode?chip("Test booking — not real","red"):null}
+            {it.st?chip(BOOKING_STATE[it.st]?.label||"Not booked",BOOKING_STATE[it.st]?.tone||"plain"):null}{it.raw?.test_mode?chip(it.st==="confirmed"?"Test booking — not real":"Test price — not real","red"):null}
             {it.href?(
               <a href={it.href} target="_blank" rel="noopener noreferrer"
                 style={{fontSize:12,fontWeight:700,color:C.accentText,textDecoration:"none",whiteSpace:"nowrap"}}>
@@ -15447,7 +15458,7 @@ function CheckoutScreenV2({onBack,replace,planId,groupId,groups,um,updateGroup,t
               not confirmed or awaiting_approval read "We're on it", so a
               booking that had already failed claimed somebody was working on
               it. One map, so the two screens cannot drift apart again. */}
-          {it.st?chip(BOOKING_STATE[it.st]?.label||"Not booked",BOOKING_STATE[it.st]?.tone||"plain"):null}{it.raw?.test_mode?chip("Test booking — not real","red"):null}
+          {it.st?chip(BOOKING_STATE[it.st]?.label||"Not booked",BOOKING_STATE[it.st]?.tone||"plain"):null}{it.raw?.test_mode?chip(it.st==="confirmed"?"Test booking — not real":"Test price — not real","red"):null}
           {it.href?(
             <a href={it.href} target="_blank" rel="noopener noreferrer"
               onClick={()=>setHandedOver(h=>({...h,[it.id]:true}))}
