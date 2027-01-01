@@ -77,10 +77,12 @@ and `BRAND` now point at the same tokens.
 
 ## 3. What is left
 
-- **Hard-coded colours outside these screens** (Discover, experience detail,
-  checkout, the celebration, photo scrims, avatar colours): ~90 literals.
-  Photo scrims are dark-over-photo by design and may stay; the rest should
-  move to tokens in a follow-up.
+- **Hard-coded colours, follow-up done (2027-01-01):** the plan header, the
+  celebration, the paid/pending face, veto reds, the old indigo and gold tints
+  and translucent-white fills now use tokens (101 literals → 79, about 30 of
+  them the status colours in `PALETTE`). What stays on purpose: dark scrims
+  and white text over photographs, avatar colours, the dark map and the
+  Google mark — none is a surface that changes with the theme.
 - **The Moment card** ("Memorial Day is 5 weeks away… See ideas") is not
   built: nothing in the app produces moments yet. Home shows none rather than
   an invented one.

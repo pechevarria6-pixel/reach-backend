@@ -146,11 +146,14 @@ test('7: the Budget tab points at the Book tab, and says evening on a night out'
 });
 
 // ── 8. The header's status chip in light mode ───────────────────────────
-test('8: the plan header chip has fixed light-on-dark colours, not the page pill', () => {
+test('8: the plan header chip is the status chip on the selected surface, readable in both themes (gold ink 4.7:1)', () => {
+  // Since REACH-DESIGN-REFRESH-2026-12-31 the hero is var(--surface-selected), not a dark
+  // gradient, so the chip is the gold-ink outline that clears 4.5:1 on it.
   const plan = fn('PlanDetailScreen');
   assert.doesNotMatch(plan, /\{na&&<span className=\{`pill \$\{nextTone\(na\)\}`\}>\{na\.chip\}<\/span>\}/);
-  assert.match(plan, /\{na&&<span className="pill" style=\{HEADER_CHIP\[nextTone\(na\)\]/);
-  assert.match(APP, /const HEADER_CHIP=\{\s*"pill-g":\{background:"rgba\(16,185,129,\.30\)",color:"#ecfdf5"\}/);
+  assert.match(plan, /\{na&&<span className="r-chip">\{na\.chip\}<\/span>\}/);
+  assert.match(plan, /background:"var\(--surface-selected\)",padding:"calc\(18px/);
+  assert.doesNotMatch(APP, /HEADER_CHIP/);
 });
 
 // ── 9. Minor ────────────────────────────────────────────────────────────

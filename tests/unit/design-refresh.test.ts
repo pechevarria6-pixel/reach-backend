@@ -223,9 +223,18 @@ test('the choice is persisted, offered as three, and the shell runs the script b
 
 test('components hold no hard-coded colours in the refreshed screens', () => {
   const HEX = /#[0-9a-fA-F]{3,8}\b|rgba?\(|"white"|"#fff"/;
-  for (const name of ['HomeScreen', 'TripIdeas', 'OptionRow', 'VoteDots', 'Banner']) {
+  for (const name of ['HomeScreen', 'TripIdeas', 'OptionRow', 'VoteDots', 'Banner', 'Celebration']) {
     assert.doesNotMatch(fn(name).replace(/\/\/.*$/gm, ''), HEX, name);
   }
+  // The plan header: the selected surface and the status chip, no gradient.
+  const plan = fn('PlanDetailScreen');
+  const hero = plan.slice(plan.indexOf('background:"var(--surface-selected)",padding:"calc(18px'), plan.indexOf('<div style={{display:"flex",borderBottom:'));
+  assert.ok(hero.length > 100);
+  assert.doesNotMatch(hero, HEX, 'plan header');
+  // What is left on purpose: dark scrims and white text over photographs,
+  // avatar colours, the dark map and the Google mark — none of them a
+  // surface that changes with the theme.
+  assert.doesNotMatch(APP, /#1a1060|rgba\(108,99,255|rgba\(212,168,67|rgba\(239,68,68|#064E3B/, 'old-palette leftovers');
   // The app's colour names are links to theme.css, not values.
   const palette = APP.slice(APP.indexOf('const PALETTE = {'), APP.indexOf('const THEME_KEY'));
   for (const name of ['bg', 's1', 't1', 't2', 'accent', 'accentText', 'onAccent', 'border', 'navBg']) {

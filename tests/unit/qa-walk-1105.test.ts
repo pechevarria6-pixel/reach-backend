@@ -339,7 +339,7 @@ test('review 5: the plan hero carries the safe-area inset the floating back butt
   assert.match(APP, /\.hd-ov\{position:absolute;top:calc\(16px \+ env\(safe-area-inset-top\)\)/);
   const plan = fn('PlanDetailScreen');
   const at = plan.indexOf('<ScreenHeader onBack={onBack} overlay/>');
-  const hero = plan.slice(plan.lastIndexOf('linear-gradient(145deg', at), at);
+  const hero = plan.slice(plan.lastIndexOf('background:"var(--surface-selected)"', at), at);
   assert.match(hero, /padding:"calc\(18px \+ env\(safe-area-inset-top\)\) 20px 22px"/);
 });
 test('review 7: a tie on a set place is settled, never locked in over', () => {
