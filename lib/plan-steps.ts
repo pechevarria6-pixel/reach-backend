@@ -48,7 +48,7 @@ export interface TrackLine {
   venue_website?: string | null;
   filled?: boolean;
 }
-export interface TrackBooking { id?: string | null; itinerary_item_id?: string | null; status: string }
+export interface TrackBooking { id?: string | null; itinerary_item_id?: string | null; status: string; mode?: string | null; fulfilled_by?: string | null }
 
 /**
  * `via` is what says it is done, so taking it back can undo the same thing:
@@ -58,6 +58,9 @@ export interface TrackBooking { id?: string | null; itinerary_item_id?: string |
  */
 export interface Tracked<T> {
   line: T; who: 'reach' | 'you'; done: boolean;
+  /** Reach itself booked it with the provider — not somebody marking a
+   *  redirect "I booked it". Only this may read "Booked by Reach". */
+  byReach?: boolean;
   via: Array<'line' | 'booking'>;
   bookingIds: string[];
 }
@@ -87,7 +90,10 @@ export function bookingTracker<T extends TrackLine>(lines: T[], bookings: TrackB
     const bookingIds = rows.map(b => b.id).filter((id): id is string => !!id);
     if (line.booking_mode === 'reach') {
       const done = rows.length > 0;
-      items.push({ line, who: 'reach', done, via: done ? ['booking'] : [], bookingIds });
+      // "Booked by Reach" only for a booking Reach made natively; a redirect
+      // somebody confirmed themselves was them (booking audit, 2027-01-01).
+      const byReach = rows.some(b => b.mode === 'native' && !b.fulfilled_by);
+      items.push({ line, who: 'reach', done, byReach, via: done ? ['booking'] : [], bookingIds });
     } else if (line.booking_mode === 'ahead' || (line.type === 'event' && line.venue_website)) {
       const via: Array<'line' | 'booking'> = [];
       if (line.filled) via.push('line');

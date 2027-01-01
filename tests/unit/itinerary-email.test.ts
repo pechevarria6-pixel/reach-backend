@@ -8,7 +8,7 @@ test('a restaurant marked reach is the traveller\'s, not Reach\'s', () => {
   assert.equal(days[0].title, 'Dinner at Alma');
 });
 
-test('each Reach line says what has actually happened to it', () => {
+test('each Reach line says what has actually happened to it (flights and stays; a tour is the traveller\'s)', () => {
   const { fixed } = itineraryLines([
     { id: 'h', type: 'hotel', title: 'Hotel', booking_mode: 'reach', cost_cents: 30000 },
     { id: 'f', type: 'flight', title: 'Flight', booking_mode: 'reach', cost_cents: 25000 },
@@ -19,9 +19,9 @@ test('each Reach line says what has actually happened to it', () => {
     { itinerary_item_id: 'f', status: 'quoted' },
     { itinerary_item_id: 'a', status: 'failed' },
   ]);
-  assert.deepEqual(fixed.map(f => f.state), [
-    'Booked · LT123', 'Held back for later', "Didn't go through — open the trip to try again", 'Book it in Reach',
-  ]);
+  // Activities stopped being lines Reach books on 2027-01-01 (Viator is
+  // search-only), so the tour and the kayak are the traveller's days now.
+  assert.deepEqual(fixed.map(f => f.state), ['Booked · LT123', 'Held back for later']);
 });
 
 test('an unpriced line is null and counted, never $0', () => {

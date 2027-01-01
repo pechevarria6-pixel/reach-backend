@@ -34,7 +34,9 @@ import { rowPhoto } from './place-photo.ts';
 import { lineMisfits, asideMisfits, topicsIn, neutralLine } from './category.ts';
 
 /** What the map calls somewhere to sleep, once underscores are spaces. */
-const LODGING_KIND = /\b(hotel|guest ?house|hostel|motel|apartment)s?\b/i;
+// Resorts and chalets are places to stay, not stops: typed as an activity
+// they read "Reach will book this" on a day out (booking audit, 2027-01-01).
+const LODGING_KIND = /\b(hotel|guest ?house|hostel|motel|apartment|resort|chalet)s?\b/i;
 
 export interface RealPlace {
   /** What the model cites. Short on purpose — it is typed back to us. */

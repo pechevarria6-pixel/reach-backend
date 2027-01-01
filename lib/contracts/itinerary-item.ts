@@ -186,7 +186,7 @@ export function itemFromRow(row: Record<string, unknown>, plan: PlanDates = {}):
     conf: r.confirmation_number ?? null,
     filled: !!r.is_confirmed,
     cost_cents: r.cost_cents ?? 0,
-    booking_mode: r.booking_mode ?? null,
+    booking_mode: honestMode(r.type, r.booking_mode),
     payment_note: r.payment_note ?? null,
     because: r.because ?? null,
     venue_website: r.venue_website ?? null,
@@ -223,12 +223,16 @@ function photoPair(url: unknown, credit: unknown, of: unknown, link: unknown):
  * disagree about names and both are callers.
  */
 /**
- * Only flights, stays and activities can be booked by Reach. A restaurant,
- * an event or a car marked "reach" is a promise with nothing behind it —
- * every such row in the table came from a saved itinerary that said so and
- * was believed. Anything else claiming "reach" is the traveller's to book.
+ * Only flights and stays can be booked by Reach. A restaurant, an event or a
+ * car marked "reach" is a promise with nothing behind it — every such row in
+ * the table came from a saved itinerary that said so and was believed.
+ * Activities came off on 2027-01-01 (booking audit): the Viator account is
+ * search-only (403 on booking), so "Reach will book this" on a tour was
+ * never true; it is the traveller's to book, with the links to do it.
+ * Applied on the way in (rowFromItem) AND on the way out (itemFromRow), so a
+ * line saved before a rule changed stops making the old promise.
  */
-const REACH_BOOKS = new Set(['flight', 'hotel', 'activity']);
+const REACH_BOOKS = new Set(['flight', 'hotel']);
 export function honestMode(type: unknown, mode: unknown): string | null {
   const m = typeof mode === 'string' && mode ? mode : null;
   if (m === 'reach' && !REACH_BOOKS.has(String(type ?? ''))) return 'ahead';

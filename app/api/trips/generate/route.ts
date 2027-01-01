@@ -1331,8 +1331,8 @@ or one nearby.
 
 Every slot needs its practical details, because the point is that nobody turns
 up and finds out the hard way:
-- "booking": "reach" if it takes reservations, "ahead" if it must be booked
-  direct, "walk_in" if you just turn up.
+- "booking": "ahead" if it takes reservations or must be booked, "walk_in"
+  if you just turn up. A table is never "reach".
 ${TABLES_ARE_THEIRS}
 - "payment": leave this an empty string unless you know it for this exact
   place. Not what places like it usually take — this one. We check payment

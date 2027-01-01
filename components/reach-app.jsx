@@ -22,6 +22,8 @@ import { afterRebuild, afterAwayRebuild } from "@/lib/itinerary-rebuild";
 import { awayLines, awayCardRows, oldIdeaLines, previewFlying, rowOf } from "@/lib/away-lines";
 import { ticketSources } from "@/lib/tickets";
 import { findLinks } from "@/lib/find-links";
+import { rentalLinks } from "@/lib/rentals";
+import { flightSearchUrl } from "@/lib/booking/duffel-map";
 import { pollWhileVisible } from "@/lib/poll";
 import { dateRangeProblem } from "@/lib/field-errors";
 import { normalPhone, smsHref } from "@/lib/phone-invite";
@@ -2680,7 +2682,9 @@ function ExpDetailScreen({onBack,exp,groups,push,toast,updateGroup,savePlanToSer
         title:exp.title,sub:exp.sub||"",
         type:isRestaurant?"restaurant":"activity",
         conf:null,filled:false,
-        booking_mode:"reach",
+        // Theirs to book, with the links to do it: Reach cannot book a table
+        // or a tour from here (booking audit, 2027-01-01).
+        booking_mode:"ahead",
         payment_note:bookNotes||"",
       }],
       votes:{},options:[],fromDiscover:true,expData:exp,
@@ -3006,7 +3010,7 @@ function ExpDetailScreen({onBack,exp,groups,push,toast,updateGroup,savePlanToSer
                   </div>
 
                   <div style={{background:C.accentDim,border:"1px solid "+C.accentBorder,borderRadius:12,padding:12,marginBottom:16,fontSize:12,color:C.t2,lineHeight:1.6}}>
-                    💡 Reach takes it from here and confirms with {exp.title}. It lands in your plans straight away, so you can see it whatever happens. Nothing is charged until it's confirmed.
+                    💡 This goes into your plans straight away. The booking itself is yours to make with {exp.title} — the next screen shows you where. Reach charges you nothing for this.
                   </div>
 
                   {groups.length===0?(
@@ -3022,7 +3026,7 @@ function ExpDetailScreen({onBack,exp,groups,push,toast,updateGroup,savePlanToSer
                   ):groups.length===1?(
                     <button className="bp" style={{width:"100%",marginBottom:8}} disabled={submitting}
                       onClick={()=>submitBooking(groups[0])}>
-                      {submitting?"Sending…":"✓ Send this to Reach"}
+                      {submitting?"Adding…":"Add it to my plans"}
                     </button>
                   ):(
                     <>
@@ -3075,11 +3079,20 @@ function ExpDetailScreen({onBack,exp,groups,push,toast,updateGroup,savePlanToSer
                     its own address, and until now not one of them reached a
                     screen — so somebody was told it was handled, and given
                     nothing to handle it with. */}
-                {exp?.url&&(
+                {exp?.url?(
                   <a href={exp.url} target="_blank" rel="noopener noreferrer"
                     className="bp" style={{width:"100%",marginBottom:8,display:"block",textAlign:"center",textDecoration:"none"}}>
                     Book it{exp.venue?` at ${exp.venue}`:""} →
                   </a>
+                ):(
+                  // No site of its own: never a dead end — the searches that
+                  // find it (booking audit, 2027-01-01).
+                  findLinks({title:exp?.title,type:isRestaurant?"restaurant":"activity",city:exp?.city||exp?.sub||"",date:fixedDate||bookDate||null,clock:bookTime||null}).map((l,i)=>(
+                    <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer"
+                      className={i===0?"bp":"bs"} style={{width:"100%",marginBottom:8,display:"block",textAlign:"center",textDecoration:"none"}}>
+                      {l.label} →
+                    </a>
+                  ))
                 )}
                 {bookedPlan&&(
                   <button className="bp" style={{width:"100%",marginBottom:8,background:"none",border:`1px solid ${C.border}`,color:C.t1}}
@@ -11416,7 +11429,7 @@ function BookedRowFacts({item,booking,tracked,city,onUndo,quietDone=false,reachH
   const contacts=bookedContacts(item);
   // A table says where its confirmation came from itself (TableReserve), so
   // the tick is not said a second time beside it.
-  const done=quietDone?null:ref||(tracked?.done?(tracked.who==="reach"?"Booked by Reach":item.type==="restaurant"?"Table reserved":"Sorted"):null);
+  const done=quietDone?null:ref||(tracked?.done?(tracked.who==="reach"?(tracked.byReach?"Booked by Reach":"You booked it"):item.type==="restaurant"?"Table reserved":"Sorted"):null);
   // Somebody said they sorted it; somebody can say it fell through. The To
   // book list is gone once it is all booked, so the way back lives here.
   // Not on a table Reach booked or that was confirmed on a call: that is
@@ -13367,7 +13380,7 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
                             <div style={{fontSize:11,color:C.t3,marginTop:2}}>
                               {[item.time,
                                 // A table says where it stands itself, below.
-                                table?null:t.who==="reach"?(t.done?"Booked by Reach":(plan.status==="approved"?"Reach books this — Book everything below":"Reach books this once you lock the plan in")):(t.done?(item.type==="restaurant"?"Table reserved":"Sorted"):"You book this"),
+                                table?null:t.who==="reach"?(t.done?(t.byReach?"Booked by Reach":"You booked it"):(plan.status==="approved"?"Reach books this — Book everything below":"Reach books this once you lock the plan in")):(t.done?(item.type==="restaurant"?"Table reserved":"Sorted"):"You book this"),
                                 item.cost_cents>0?`about $${Math.round(item.cost_cents/100)} a person, estimate`:null].filter(Boolean).join(" · ")}
                             </div>
                             {table
@@ -14226,6 +14239,27 @@ function overBudgetCents(shareCents,budgetDollars){
   const share=Number(shareCents),budget=Number(budgetDollars);
   if(!Number.isFinite(share)||!Number.isFinite(budget)||budget<=0)return 0;
   return Math.max(0,Math.round(share-budget*100));
+}
+
+
+// Where else a stay or a flight can be booked, when Reach's one provider for
+// it has refused. Searches, prefilled with the trip's place, days and party —
+// never a claim about what is available there.
+function bookElsewhere(row,plan,party){
+  if(!row)return [];
+  if(row.vertical==="hotel"){
+    const where=plan?.destinationCity||row.request_payload?.hotel?.city||null;
+    if(!where)return [];
+    const dates={checkin:plan?.startDate||undefined,checkout:plan?.endDate||undefined};
+    const hotels=`https://www.google.com/travel/hotels/${encodeURIComponent(where)}${dates.checkin&&dates.checkout?`?q=${encodeURIComponent(`hotels in ${where} ${dates.checkin} to ${dates.checkout}`)}`:""}`;
+    return [{label:"Search hotels",url:hotels},...rentalLinks({location:where,...dates,adults:party||undefined}).map(r=>({label:`Search ${r.provider}`,url:r.url}))];
+  }
+  if(row.vertical==="flight"){
+    const f=row.request_payload?.flight||{};
+    const url=flightSearchUrl({origin:f.origin,destination:f.destination,departDate:f.departDate||plan?.startDate||undefined,returnDate:f.returnDate||(plan?.endDate&&plan.endDate!==plan.startDate?plan.endDate:undefined)});
+    return url?[{label:"Search every airline",url}]:[];
+  }
+  return [];
 }
 
 function CheckoutScreenV2({onBack,replace,planId,groupId,groups,um,updateGroup,toast,returnedIntent,redirectStatus,saveItineraryToServer,goToProfileSection,me}){
@@ -15123,6 +15157,23 @@ function CheckoutScreenV2({onBack,replace,planId,groupId,groups,um,updateGroup,t
               {p.step==="recheck"&&(
                 <button onClick={()=>{setPhase("loading");load();}} style={btn}>Check again</button>
               )}
+              {/* A stay or a flight has one provider behind it here, so a
+                  refusal also says where else to book it — never only "try
+                  again" (booking audit, 2027-01-01). */}
+              {(()=>{
+                const elsewhere=bookElsewhere(row,plan,participants);
+                if(!elsewhere.length)return null;
+                return(
+                  <div style={{marginTop:10}}>
+                    <div style={{fontSize:12,color:C.t3,marginBottom:6}}>Or book it yourself:</div>
+                    <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+                      {elsewhere.map(l=>(
+                        <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer" style={{...btn,textDecoration:"none"}}>{l.label} →</a>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           );
         })}
@@ -15253,7 +15304,7 @@ function CheckoutScreenV2({onBack,replace,planId,groupId,groups,um,updateGroup,t
                 was cancelled, told somebody it was booked. On the screen after
                 a real card payment, that is the worst thing the app could say.
                 Each state now says what it is, and only one of them is green. */}
-            {it.st?chip(BOOKING_STATE[it.st]?.label||"Not booked",BOOKING_STATE[it.st]?.tone||"plain"):null}
+            {it.st?chip(BOOKING_STATE[it.st]?.label||"Not booked",BOOKING_STATE[it.st]?.tone||"plain"):null}{it.raw?.test_mode?chip("Test booking — not real","red"):null}
             {it.href?(
               <a href={it.href} target="_blank" rel="noopener noreferrer"
                 style={{fontSize:12,fontWeight:700,color:C.accentText,textDecoration:"none",whiteSpace:"nowrap"}}>
@@ -15387,7 +15438,7 @@ function CheckoutScreenV2({onBack,replace,planId,groupId,groups,um,updateGroup,t
               not confirmed or awaiting_approval read "We're on it", so a
               booking that had already failed claimed somebody was working on
               it. One map, so the two screens cannot drift apart again. */}
-          {it.st?chip(BOOKING_STATE[it.st]?.label||"Not booked",BOOKING_STATE[it.st]?.tone||"plain"):null}
+          {it.st?chip(BOOKING_STATE[it.st]?.label||"Not booked",BOOKING_STATE[it.st]?.tone||"plain"):null}{it.raw?.test_mode?chip("Test booking — not real","red"):null}
           {it.href?(
             <a href={it.href} target="_blank" rel="noopener noreferrer"
               onClick={()=>setHandedOver(h=>({...h,[it.id]:true}))}

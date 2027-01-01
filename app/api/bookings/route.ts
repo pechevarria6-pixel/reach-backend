@@ -6,6 +6,7 @@
 // asked for, so a caller names a failure by what it was and not by where it
 // sat in the list.
 // GET /api/bookings?planId=… — list bookings for a plan.
+import { isTestBooking } from '@/lib/booking/test-mode';
 import { stampFor, schemaPending } from '@/lib/integrity/stamp';
 import { NextRequest, NextResponse } from 'next/server';
 import { PROVIDERS } from '@/lib/booking/registry';
@@ -448,7 +449,8 @@ export async function GET(req: NextRequest) {
     .from('bookings').select('*').eq('plan_id', planId).order('created_at', { ascending: true });
   if (error) {
     console.error('[bookings GET] query failed', { planId, error });
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: "Couldn't read the bookings just now." }, { status: 500 });
   }
-  return NextResponse.json({ bookings: data });
+  // Each row says whether it was made on a test key (lib/booking/test-mode.ts).
+  return NextResponse.json({ bookings: (data ?? []).map(b => ({ ...b, test_mode: isTestBooking(b) })) });
 }

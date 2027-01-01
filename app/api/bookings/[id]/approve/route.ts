@@ -48,6 +48,7 @@
 //
 // Redirects (a table, a ticket, a flight handed to the airline's own site)
 // skip 1 and 2: nobody's passport goes anywhere and Reach charges nothing.
+import { stampedDetail } from '@/lib/booking/test-mode';
 import { NOT_CHARGED, chargedRows, reachBuys } from '@/lib/booking/charged';
 import { paymentsPaused, pausedAnswer } from '@/lib/rail/kill-switch';
 import { clearingCents, clearingCount, notFundedMessage } from '@/lib/rail/contribution-state';
@@ -542,7 +543,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     provider_ref: result.providerRef || booking.provider_ref || null,
     redirect_url: result.redirectUrl || booking.redirect_url || null,
     price_cents: handedOff ? null : (result.priceCents ?? booking.price_cents ?? null),
-    detail: result.detail || booking.detail || null,
+    // Stamped when made on a test key, so it never reads as a real booking.
+    detail: stampedDetail(result.detail || booking.detail || null, result.provider ?? booking.provider),
     response_payload: result.raw ?? booking.response_payload ?? null,
     error: null,
     ...('pending_price_cents' in booking ? { pending_price_cents: null } : {}),

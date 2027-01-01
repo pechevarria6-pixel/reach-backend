@@ -69,11 +69,16 @@ export const viatorActivities: BookingProvider = {
     // "Endpoint access denied" until the account has full booking access).
     // That is a fact about our account, so the person is handed the tour's
     // own page to book themselves, and nothing is said about the date.
-    if (res.status === 403 && a.productUrl && /^https:\/\/([a-z0-9-]+\.)*viator\.com\//i.test(a.productUrl)) {
-      console.error('[viator] availability check refused', { status: 403, code: json?.code ?? null });
+    // Any refusal of our access (401/403) hands over somewhere to book it:
+    // the tour's own page where the search gave one, else Viator's own
+    // search for the product — never "Viator didn't answer" with no link
+    // (booking audit, 2027-01-01).
+    if (res.status === 401 || res.status === 403) {
+      console.error('[viator] availability check refused', { status: res.status, code: json?.code ?? null });
+      const own = a.productUrl && /^https:\/\/([a-z0-9-]+\.)*viator\.com\//i.test(a.productUrl) ? a.productUrl : null;
       return {
         vertical: 'activity', mode: 'redirect', status: 'redirected', provider: 'viator',
-        redirectUrl: a.productUrl,
+        redirectUrl: own ?? `https://www.viator.com/searchResults/all?text=${encodeURIComponent(a.productCode)}`,
         detail: `${a.productCode} on ${a.date} — book it on Viator; Reach can't book tours itself yet.`,
       };
     }

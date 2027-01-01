@@ -606,7 +606,9 @@ test('options on a set place: a member who has not voted is asked to vote', () =
 });
 
 // ─── A line /bookable skipped is not "priced at checkout" ────────────────
-const BREWERY = line({ id: 'l-brew', title: 'Brewery tour', type: 'activity', booking_mode: 'reach' });
+// A stay Reach books but /bookable could not price. (A tour was the example
+// until 2027-01-01, when activities stopped being lines Reach books.)
+const BREWERY = line({ id: 'l-brew', title: 'Lake cabin', type: 'hotel', booking_mode: 'reach' });
 
 test('a line /bookable skipped, beside a priced row, is not "See what it costs"', () => {
   const a = run(base({ plan: { id: 'p1', itinerary: [HOTEL_LINE, BREWERY] },
@@ -616,13 +618,13 @@ test('a line /bookable skipped, beside a priced row, is not "See what it costs"'
   assert.notEqual(a.title, 'See what it costs');
   assert.equal(a.checkoutStep, 'pay');
   assert.doesNotMatch(a.body ?? '', /Checkout prices/);
-  assert.match(a.body ?? '', /Brewery tour isn't priced/);
+  assert.match(a.body ?? '', /Lake cabin isn't priced/);
 });
 
 test('every line skipped and no rows: says it has no price, never "Checkout prices it"', () => {
-  const skipped = run(base({ plan: { id: 'p1', itinerary: [BREWERY] }, bookableSkipped: ['Brewery tour'] }));
+  const skipped = run(base({ plan: { id: 'p1', itinerary: [BREWERY] }, bookableSkipped: ['Lake cabin'] }));
   assert.equal(skipped.state, 'needs_attention');
-  assert.equal(skipped.title, 'Brewery tour has no price yet');
+  assert.equal(skipped.title, 'Lake cabin has no price yet');
   assert.match(skipped.body ?? '', /couldn't price it/);
   assert.equal(at(skipped), 'pay');
   // Nobody has asked /bookable yet: checkout is where it is priced.
