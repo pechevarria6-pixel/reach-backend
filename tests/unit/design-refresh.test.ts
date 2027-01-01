@@ -241,3 +241,11 @@ test('components hold no hard-coded colours in the refreshed screens', () => {
     assert.match(palette, new RegExp(`\\b${name}: "var\\(--`), name);
   }
 });
+
+test('ideas are priced for the trip\'s own budget when the request names none', () => {
+  // Found live 2027-01-01: a $600 trip was priced for the $2,000 fallback.
+  const gen = read('app/api/trips/generate/route.ts');
+  assert.match(gen, /budget_cents'\)/);
+  assert.match(gen, /planBudget = Math\.round\(Number\(row\.budget_cents\) \/ 100\)/);
+  assert.match(gen, /return budgetPerPerson\s*\|\| planBudget\s*\|\|/);
+});

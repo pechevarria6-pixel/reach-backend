@@ -313,10 +313,16 @@ export async function POST(req: NextRequest) {
   let ideasAvailable = false;
   let replacing: string | null = null;
   let groupAnswers: GroupAnswers | null = null;
+  // The per-person budget the trip was made with — what Home and the trip
+  // card show as "budget $X each". Found live on 2027-01-01: a $600 trip
+  // was priced for the $2,000 fallback, because only the request and the
+  // members' answers were read, so all three ideas came back over it.
+  let planBudget: number | null = null;
   if (groupPlanId) {
     const { data: row } = await supabase
-      .from('plans').select('id, group_id, created_by, created_at, type, solo_mode, destination_style, title, status, destination_city, destination_lat, destination_lng')
+      .from('plans').select('id, group_id, created_by, created_at, type, solo_mode, destination_style, title, status, destination_city, destination_lat, destination_lng, budget_cents')
       .eq('id', String(groupPlanId)).maybeSingle();
+    if (row && Number(row.budget_cents) > 0) planBudget = Math.round(Number(row.budget_cents) / 100);
     if (row?.destination_city) planPoint = { city: String(row.destination_city), lat: row.destination_lat, lng: row.destination_lng };
     // Membership was checked against groupId; the plan has to be in that same
     // group, or a member of one group could read another group's answers
@@ -629,6 +635,7 @@ export async function POST(req: NextRequest) {
     const map = night ? NIGHT_BUDGET : TRIP_BUDGET;
     const fallback = night ? 110 : 2000;
     return budgetPerPerson
+      || planBudget
       || (budgets.length > 0 ? Math.min(...budgets.map((b: string) => map[b] || fallback)) : fallback);
   };
   // A group trip is priced for the person with the least to spend. The
