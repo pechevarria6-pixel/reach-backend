@@ -1378,11 +1378,15 @@ function HomeScreen({groups,um,push,toast,loading,loadFailed,onRetry,user,setTab
   const ranked=onScreen.map(({plan})=>({plan,na:nexts[plan.id]})).filter(a=>a.na)
     .map(a=>({...a,mine:FOR_YOU.includes(a.na.state)&&!!a.na.cta,rank:-a.na.rail.findIndex(d=>d.state==="current")}))
     .sort((x,y)=>Number(y.mine)-Number(x.mine)||x.rank-y.rank);
-  const active=ranked[0]||null;
+  // Still working out what's next (or it could not be read): the trip is
+  // still the trip. Found on the live walk 2027-01-01 — Home offered "Where
+  // to next?" and Start for a second after a fresh load, over a group that
+  // had just voted on one.
+  const active=ranked[0]||(onScreen.length?{plan:onScreen[0].plan,na:null}:null);
   const more=Math.max(0,onScreen.length-1);
-  const shownKey=active?`${active.plan.id}:${active.na.state}`:"";
+  const shownKey=active?.na?`${active.plan.id}:${active.na.state}`:"";
   useEffect(()=>{
-    if(active)trackEvent("checkout_state_shown",{state:active.na.state,cta:ctaId(active.na.cta),screen:"home"},{planId:active.plan.id,groupId:active.plan.group?.id});
+    if(active?.na)trackEvent("checkout_state_shown",{state:active.na.state,cta:ctaId(active.na.cta),screen:"home"},{planId:active.plan.id,groupId:active.plan.group?.id});
   },[shownKey]);
   const doNext=async(a)=>{
     // A vote on saved ideas is the ballot screen, not a tab: straight there,
@@ -1487,7 +1491,7 @@ function HomeScreen({groups,um,push,toast,loading,loadFailed,onRetry,user,setTab
       <div style={{display:"flex",flexDirection:"column",gap:6}}>
         <p className="r-sub" style={{minHeight:20}}>{greeting}</p>
         <h1 className="r-h1">
-          {active?active.na.title:groups.length===0&&loading?"Getting your trips…":"Where to next?"}
+          {active?(active.na?.title||tripCalled(active.plan)):groups.length===0&&loading?"Getting your trips…":"Where to next?"}
         </h1>
         {/* Nothing to call them by: say where to fix it, once /api/me is in. */}
         {user?.id&&firstNameOf(user,"")===""&&(
@@ -1503,10 +1507,10 @@ function HomeScreen({groups,um,push,toast,loading,loadFailed,onRetry,user,setTab
           <div style={{display:"flex",flexDirection:"column",gap:6,padding:"0 6px"}}>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12}}>
               <h2 className="r-h2">{tripCalled(active.plan)}</h2>
-              {active.na.chip&&<span className="r-chip">{active.na.chip}</span>}
+              {active.na?.chip&&<span className="r-chip">{active.na.chip}</span>}
             </div>
             {meta&&<p className="r-sub">{meta}</p>}
-            {active.na.body&&<p className="r-sub">{active.na.body}</p>}
+            {active.na?.body&&<p className="r-sub">{active.na.body}</p>}
           </div>
           {tally&&tally.members>1&&(
             <div style={{display:"flex",alignItems:"center",gap:12,padding:"0 6px"}}>
@@ -1517,7 +1521,7 @@ function HomeScreen({groups,um,push,toast,loading,loadFailed,onRetry,user,setTab
               </div>
             </div>
           )}
-          {active.na.cta
+          {active.na?.cta
             ?<button type="button" className="r-btn-p" onClick={()=>doNext(active)}>{ctaLabel(active.na.cta.label)}</button>
             :<button type="button" className="r-btn-p" onClick={()=>push("planDetail",{planId:active.plan.id,groupId:active.plan.group?.id})}>Open the trip</button>}
         </div>
@@ -8546,7 +8550,7 @@ function GroupTripScreen({onBack,groupId,groups,updateGroup,toast,push,userLocat
 }
 
 
-function CreatePlanFlow({onBack,replace,groups,updateGroup,um,toast,defaultGroupId,push,savePlanToServer,saveGroupToServer,setGroups,me,user,departure,fresh,seed,updatePlanOnServer,evening=false}){
+function CreatePlanFlow({onBack,replace,groups,updateGroup,um,toast,defaultGroupId,push,savePlanToServer,saveGroupToServer,setGroups,me,user,departure,fresh,seed,updatePlanOnServer,evening=false,goToProfileSection}){
   // ── Draft persistence: load saved progress on mount ──────
   const DRAFT_KEY="reach_plan_draft";
   // SSR-safe localStorage helpers — only run in browser
@@ -9294,7 +9298,7 @@ function CreatePlanFlow({onBack,replace,groups,updateGroup,um,toast,defaultGroup
                       Suggestions are real places you can get to, so we need the town to look in.
                       Add it once and every suggestion after this reads it.
                     </div>
-                    <button className="bsm bsm-p" onClick={()=>{onBack();push("profile");}}>Add your town →</button>
+                    <button className="bsm bsm-p" onClick={()=>goToProfileSection?goToProfileSection("you"):onBack()}>Add your town →</button>
                   </div>
                 )}
                 {isTrip&&!isSoloGroup&&(

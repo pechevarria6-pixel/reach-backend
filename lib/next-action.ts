@@ -708,7 +708,8 @@ export function getNextAction(input: NextActionInput): NextAction | null {
         const names = others.map(t => t.name.trim().split(/\s+/)[0] || 'someone');
         const w = waitOn(names, `Waiting on ${list(names)}`,
           `${names.length === 1 ? 'They need' : 'They each need'} to add their travel details before flights can be booked.`,
-          { label: "See who's going →", ...nav('planDetail', 'members') });
+          // Who's coming is on the overview; there is no members tab to land on.
+          { label: "See who's going →", ...nav('planDetail', 'overview') });
         if (w) return w;
       }
       const what = cs.waiting.map(r => itemTitle(r));
