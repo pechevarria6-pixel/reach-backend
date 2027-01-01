@@ -22,8 +22,11 @@ export async function POST(req: NextRequest, { params }: { params: { planId: str
 
   const body = await req.json().catch(() => ({}));
   const amountCents = Number(body.amountCents);
-  if (!body.description || !Number.isFinite(amountCents) || amountCents <= 0) {
-    return NextResponse.json({ error: 'description and a positive amountCents are required' }, { status: 400 });
+  // Capped at $100,000 and a real string: a huge number overflowed the
+  // column into a 500 that quoted the database back (API review, 2027-01-01).
+  if (typeof body.description !== 'string' || !body.description.trim() || body.description.length > 200
+      || !Number.isFinite(amountCents) || amountCents <= 0 || amountCents > 10_000_000) {
+    return NextResponse.json({ error: 'Say what it was for, and an amount up to $100,000.' }, { status: 400 });
   }
 
   // Default to splitting across the whole group, and reject anyone who isn't
@@ -41,13 +44,13 @@ export async function POST(req: NextRequest, { params }: { params: { planId: str
     plan_id: params.planId,
     group_id: ctx.plan.group_id,
     paid_by: ctx.user.id,
-    description: body.description,
+    description: body.description.trim(),
     amount_cents: Math.round(amountCents),
     split_between: splitBetween,
   }).select().single();
   if (error) {
     console.error('[plans/planId/ledger] failed', error.code, error.message);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: "Couldn't add that — try again." }, { status: 500 });
   }
   return NextResponse.json({ expense: data });
 }

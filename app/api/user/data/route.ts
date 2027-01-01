@@ -60,7 +60,7 @@ export async function DELETE(req: NextRequest) {
   if (isFail(ctx)) return ctx.error;
   const clerkId = ctx.user.clerk_id;
 
-  const body = await req.json();
+  const body = (await req.json().catch(() => ({}))) ?? {};
   if (body.confirm !== 'DELETE') return NextResponse.json({ error: 'Must confirm with {"confirm":"DELETE"}' }, { status: 400 });
 
   const supabase = ctx.db;
@@ -116,7 +116,7 @@ export async function PATCH(req: NextRequest) {
   const ctx = await requireUser();
   if (isFail(ctx)) return ctx.error;
 
-  const body = await req.json();
+  const body = (await req.json().catch(() => ({}))) ?? {};
   const allowed = ['name', 'seat_preference', 'dietary_needs', 'climate_preference', 'consent_personalized', 'consent_analytics', 'consent_marketing', 'consent_third_party', 'findable_by_name', 'travel_style', 'trip_frequency', 'budget_range', 'favorite_activities', 'cuisines', 'music_genres', 'dining_vibe', 'drink_style', 'nightlife_style', 'concert_types', 'activity_vibe', 'no_way_jose', 'trip_summary'];
   const updates = Object.fromEntries(Object.entries(body).filter(([k]) => allowed.includes(k)));
   if (Object.keys(updates).length === 0) return NextResponse.json({ error: 'No valid fields' }, { status: 400 });

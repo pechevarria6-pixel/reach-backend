@@ -18,6 +18,7 @@
 // settled by approval and cancel, never by somebody saying so.
 import { NextRequest, NextResponse } from 'next/server';
 import { requirePlanMember, isFail } from '@/lib/auth';
+import { isOrganiser } from '@/lib/trip-vote';
 import { createServerClient } from '@/lib/supabase';
 import { settledByReach } from '@/lib/booking/charged';
 import { atVersion, midClaim } from '@/lib/booking/claim';
@@ -33,7 +34,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   }
 
   const { data: booking } = await supabase()
-    .from('bookings').select('id, plan_id, group_id, vertical, detail, price_cents, status, mode, provider, approved_at, updated_at').eq('id', params.id).maybeSingle();
+    .from('bookings').select('id, plan_id, group_id, vertical, detail, price_cents, status, mode, provider, approved_at, updated_at, fulfilled_by').eq('id', params.id).maybeSingle();
   if (!booking) return NextResponse.json({ error: 'Booking not found' }, { status: 404 });
 
   // Anyone signed in could previously mark any booking confirmed.
@@ -46,13 +47,22 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   // Not reachBuys: that is about money, and a table Reach booked costs nothing.
   const settled = settledByReach(booking);
   if (settled) return NextResponse.json({ error: settled }, { status: 409 });
+  // Undoing somebody's "I booked it" deletes their settle-up expense, so it
+  // is theirs or the organiser's to undo — not any member's (API review,
+  // 2027-01-01: one member could erase another's expense and claim it).
+  if (booking.status === 'confirmed' && body.status !== 'confirmed' && booking.fulfilled_by
+      && booking.fulfilled_by !== ctx.user.id
+      && !isOrganiser({ role: ctx.role, createdBy: (ctx.plan as { created_by?: string | null }).created_by ?? null, userId: ctx.user.id })) {
+    return NextResponse.json({ error: 'Whoever booked this, or the organiser, can change it.' }, { status: 403 });
+  }
 
   const { data, error } = await atVersion(ctx.db
     .from('bookings')
     .update({
       status: body.status,
-      provider_ref: body.providerRef ?? undefined,
-      detail: body.detail ?? undefined,
+      provider_ref: typeof body.providerRef === 'string' ? body.providerRef.slice(0, 120) : undefined,
+      // `detail` holds what Reach knows about the line (times, links, holds);
+      // a caller's copy is never written over it.
       fulfilled_by: ctx.user.id,
       updated_at: new Date().toISOString(),
     })
@@ -61,7 +71,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     .maybeSingle();
   if (error) {
     console.error('[bookings PATCH] update failed', { id: params.id, error });
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: "Couldn't save that — try again." }, { status: 500 });
   }
   if (!data) return NextResponse.json({ error: 'This changed while you were looking — reopen it.' }, { status: 409 });
 

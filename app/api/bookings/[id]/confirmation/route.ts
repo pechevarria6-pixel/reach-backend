@@ -118,7 +118,14 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   // Only the press that moved it to done writes the expense: a second press
   // on a row already confirmed, or the losing half of a double tap (no row
   // above), has nothing new to add to settle-up.
-  const expense = booking.status === 'confirmed' ? 'already' : await settleUpLine(ctx, booking, statedCents(body?.amountCents));
+  // What somebody says they paid is capped near what the line was priced at:
+  // a stated $99,999 on a $120 ticket was an expense the group "owed" them
+  // (API review, 2027-01-01). Three times the price allows for a real fare
+  // that moved; a line with no price is capped at $5,000.
+  const stated = statedCents(body?.amountCents);
+  const priced = Number((booking as { price_cents?: unknown }).price_cents) || 0;
+  const cap = priced > 0 ? priced * 3 : 500_000;
+  const expense = booking.status === 'confirmed' ? 'already' : await settleUpLine(ctx, booking, stated !== null ? Math.min(stated, cap) : null);
   return NextResponse.json({ booking: { ...res.data, confirmation_number: kept ? number : null }, kept, expense });
 }
 

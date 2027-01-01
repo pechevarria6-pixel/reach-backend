@@ -181,7 +181,8 @@ function anthropicOrNull() {
 }
 
 export async function POST(req: NextRequest) {
-  const body = await req.json();
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== 'object') return NextResponse.json({ error: 'Send the trip as JSON.' }, { status: 400 });
   const {
     groupId, startDate, endDate, budgetPerPerson,
     departureCity, departureAirport,

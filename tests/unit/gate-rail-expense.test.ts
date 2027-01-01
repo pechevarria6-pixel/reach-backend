@@ -80,7 +80,8 @@ test('"not booked after all" takes back only that booking\'s expense', async () 
 
 test('"Booked it ✓" writes it only on the press that marked it done; the PATCH adds and removes it', () => {
   const confirm = readFileSync('app/api/bookings/[id]/confirmation/route.ts', 'utf8');
-  assert.match(confirm, /booking\.status === 'confirmed' \? 'already' : await settleUpLine\(ctx, booking, statedCents\(body\?\.amountCents\)\)/);
+  // The stated amount is capped near the line's price (API review, 2027-01-01).
+  assert.match(confirm, /booking\.status === 'confirmed' \? 'already' : await settleUpLine\(ctx, booking, stated !== null \? Math\.min\(stated, cap\) : null\)/);
   const patch = readFileSync('app/api/bookings/[id]/route.ts', 'utf8');
   assert.match(patch, /body\.status === 'confirmed' && booking\.status !== 'confirmed'\) \{\s*await settleUpLine/);
   assert.match(patch, /body\.status !== 'confirmed' && booking\.status === 'confirmed'\) \{\s*await takeOffSettleUp/);

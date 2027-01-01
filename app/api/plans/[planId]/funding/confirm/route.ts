@@ -15,7 +15,7 @@ export async function POST(req: NextRequest, { params }: { params: { planId: str
   if (isFail(ctx)) return ctx.error;
   const body = await req.json().catch(() => ({}));
   const paymentIntentId = body.paymentIntentId;
-  if (!paymentIntentId || typeof paymentIntentId !== 'string' || !paymentIntentId.startsWith('pi_')) {
+  if (!paymentIntentId || typeof paymentIntentId !== 'string' || !/^pi_[A-Za-z0-9]+$/.test(paymentIntentId)) {
     return NextResponse.json({ error: 'paymentIntentId required' }, { status: 400 });
   }
   // Expanded so the method that paid (directive P1) and what Stripe kept of

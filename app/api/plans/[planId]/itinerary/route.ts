@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireUser, isFail } from '@/lib/auth';
+import { requirePlanMember, isFail } from '@/lib/auth';
+import { planState } from '@/lib/itinerary-change-server';
+import { changeRight, refusal as changeRefusal } from '@/lib/itinerary-change';
 import { z } from 'zod';
 import { refusal } from '@/lib/field-errors';
 import { replaceItinerary, outcomeMessage } from '@/lib/itinerary-replace';
@@ -25,9 +27,33 @@ const ItemSchema = z.object({
   sort_order: z.number().nullish(),
 });
 
+
+/**
+ * Who may write the whole itinerary, or add to it. The single-line route
+ * (…/itinerary/[itemId]) has always held this: the organiser, or somebody on
+ * their own, changes the plan; everyone else suggests, and after lock-in even
+ * that closes. This route skipped it, so any member could PUT an empty list —
+ * wiping the days and cancelling every unmade booking (API review,
+ * 2027-01-01). One exception: the FIRST write of a plan with no lines yet and
+ * nothing locked, which is the days being written after the vote, on
+ * whichever member's phone claimed it (POST /vote {writeDays}).
+ */
+async function mayWrite(ctx: Exclude<Awaited<ReturnType<typeof requirePlanMember>>, { error: unknown }>, opts: { firstWrite: boolean }) {
+  const got = await planState(ctx);
+  if ('fail' in got) return { fail: got.fail };
+  const st = got.state;
+  const right = changeRight({ solo: st.solo, organiser: st.organiser, locked: st.locked, bookedIt: false });
+  if (right === 'apply') return { ok: true as const };
+  if (opts.firstWrite && !st.locked) {
+    const { count, error } = await ctx.db.from('itinerary_items').select('id', { count: 'exact', head: true }).eq('plan_id', st.plan.id);
+    if (!error && (count ?? 0) === 0) return { ok: true as const };
+  }
+  return { fail: NextResponse.json({ code: right, error: changeRefusal(right, st.organiserName) }, { status: 403 }) };
+}
+
 // POST /api/plans/[id]/itinerary — add item
 export async function POST(req: NextRequest, { params }: { params: { planId: string } }) {
-  const ctx = await requireUser();
+  const ctx = await requirePlanMember(params.planId);
   if (isFail(ctx)) return ctx.error;
 
   // safeParse, not parse: a throw here surfaces as an opaque 500 and the
@@ -39,41 +65,38 @@ export async function POST(req: NextRequest, { params }: { params: { planId: str
       { status: 400 }
     );
   }
-  const body = parsed.data;
-  const supabase = ctx.db;
+  const allowed = await mayWrite(ctx, { firstWrite: false });
+  if ('fail' in allowed) return allowed.fail;
 
-  const user = ctx.user;
-
-  const { data: plan } = await supabase.from('plans').select('group_id').eq('id', params.planId).single();
-  if (!plan) return NextResponse.json({ error: 'Plan not found' }, { status: 404 });
-
-  const { data: membership } = await supabase
-    .from('group_members').select('role').eq('group_id', plan.group_id).eq('user_id', user.id).single();
-  if (!membership) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-
-  const { data: item } = await supabase.from('itinerary_items')
-    .insert({ plan_id: params.planId, ...body, is_confirmed: !!body.confirmation_number })
+  // Through the contract, like PUT: honestMode takes "Reach will book this"
+  // off a line Reach cannot book, and a confirmation is only ever recorded
+  // as one, never trusted as a flag.
+  const row = { ...rowFromItem(parsed.data as Record<string, unknown>, parsed.data.sort_order ?? 0), is_confirmed: !!parsed.data.confirmation_number };
+  const { data: item, error } = await ctx.db.from('itinerary_items')
+    .insert({ plan_id: params.planId, ...row })
     .select().single();
+  if (error) {
+    console.error('[itinerary] could not add the line', { planId: params.planId, code: error.code });
+    return NextResponse.json({ error: "Couldn't add that line — try again." }, { status: 500 });
+  }
 
   return NextResponse.json({ item }, { status: 201 });
 }
 
 // PUT /api/plans/[id]/itinerary — replace entire itinerary
 export async function PUT(req: NextRequest, { params }: { params: { planId: string } }) {
-  const ctx = await requireUser();
+  const ctx = await requirePlanMember(params.planId);
   if (isFail(ctx)) return ctx.error;
 
-  const { items } = await req.json();
+  const body = await req.json().catch(() => null) as { items?: unknown } | null;
+  if (!body || !Array.isArray(body.items)) {
+    return NextResponse.json({ error: 'The itinerary has to be a list of lines.' }, { status: 400 });
+  }
+  const items = body.items as Record<string, unknown>[];
   const supabase = ctx.db;
 
-  const user = ctx.user;
-
-  const { data: plan } = await supabase.from('plans').select('group_id').eq('id', params.planId).single();
-  if (!plan) return NextResponse.json({ error: 'Plan not found' }, { status: 404 });
-
-  const { data: membership } = await supabase
-    .from('group_members').select('role').eq('group_id', plan.group_id).eq('user_id', user.id).single();
-  if (!membership) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  const allowed = await mayWrite(ctx, { firstWrite: true });
+  if ('fail' in allowed) return allowed.fail;
 
   // The order of these two writes is the whole safety property, so it lives
   // in lib/itinerary-replace.ts with a test that fails if anybody puts the
@@ -83,7 +106,7 @@ export async function PUT(req: NextRequest, { params }: { params: { planId: stri
   // and so did the two in the client — which is how the ticket URL, the
   // venue's website and what is on there each reached the row and never the
   // screen. Adding a fact to the contract now carries it here for free.
-  const rows = (items ?? []).map((item: Record<string, unknown>, idx: number) => ({
+  const rows = items.map((item: Record<string, unknown>, idx: number) => ({
     plan_id: params.planId,
     ...rowFromItem(item, idx),
   }));

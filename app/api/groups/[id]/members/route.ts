@@ -49,17 +49,19 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       .eq('group_id', params.id).eq('user_id', targetUser.id).maybeSingle();
     if (existing) return NextResponse.json({ error: 'Already a member' }, { status: 409 });
 
-    // Found by name and never in a group with the person adding them: they
-    // are asked, not added. An email address is different — somebody who
-    // has it was given it.
-    if (userId && userId !== ctx.user.id) {
+    // Never in a group with the person adding them: they are asked, not
+    // added — by name or by email alike. An email was once let straight in
+    // ("somebody who has it was given it"), which meant anybody could put any
+    // account into their group and read its name and photo, split expenses
+    // onto it and email it (API review, 2027-01-01).
+    if (targetUser.id !== ctx.user.id) {
       const circle = await circleOf(supabase, ctx.user.id);
       if (!circle) {
         console.error('[members POST] not added — could not read who they share a group with', { group: params.id });
         return NextResponse.json({ error: "We couldn't add them just now. Try again in a moment." }, { status: 503 });
       }
-      if (!circle.has(userId)) {
-        const asked = await askToJoin(supabase, { groupId: params.id, by: ctx.user.id, userIds: [userId] }, pushSender());
+      if (!circle.has(targetUser.id)) {
+        const asked = await askToJoin(supabase, { groupId: params.id, by: ctx.user.id, userIds: [targetUser.id] }, pushSender());
         if (!asked) {
           console.error('[members POST] the invitation was not saved', { group: params.id });
           return NextResponse.json({ error: "That invitation didn't send. Try again in a moment." }, { status: 503 });

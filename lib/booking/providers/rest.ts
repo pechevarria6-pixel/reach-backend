@@ -150,7 +150,7 @@ export const ticketmasterEvents: BookingProvider = {
       return { vertical: 'event', mode: 'redirect', status: 'failed', provider: 'ticketmaster', error: 'TICKETMASTER_API_KEY not set' };
     }
     const e = req.event!;
-    const res = await fetch(`https://app.ticketmaster.com/discovery/v2/events/${e.eventId}.json?apikey=${process.env.TICKETMASTER_API_KEY}`);
+    const res = await fetch(`https://app.ticketmaster.com/discovery/v2/events/${encodeURIComponent(String(e.eventId))}.json?apikey=${process.env.TICKETMASTER_API_KEY}`);
     const json = await res.json();
     if (!json?.url) return { vertical: 'event', mode: 'redirect', status: 'failed', provider: 'ticketmaster', error: 'Event not found' };
     const min = json?.priceRanges?.[0]?.min;

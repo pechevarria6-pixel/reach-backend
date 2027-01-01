@@ -33,7 +33,9 @@ export async function POST(req: NextRequest) {
     // Unsigned payloads are accepted only in local development. In production
     // this endpoint can schedule account deletion, so an unverified body would
     // let anyone delete any account by knowing its Clerk id.
-    if (process.env.NODE_ENV === 'production') {
+    // And only when asked for by name: a dev or staging server reachable
+    // from outside is not "local" (API review, 2027-01-01).
+    if (process.env.NODE_ENV === 'production' || process.env.ALLOW_UNSIGNED_WEBHOOKS !== '1') {
       console.error('[webhooks/clerk] refusing an unsigned payload in production — CLERK_WEBHOOK_SECRET is not set');
       return NextResponse.json({ error: 'Webhook not configured' }, { status: 500 });
     }

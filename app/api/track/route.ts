@@ -50,8 +50,11 @@ export async function POST(req: NextRequest) {
   // Not awaited into the response: instrumentation never makes anybody wait.
   void track(db, name, {
     userId,
-    groupId: typeof body.groupId === 'string' ? body.groupId : null,
-    planId: typeof body.planId === 'string' ? body.planId : null,
+    // A group or plan is only attributed by somebody signed in: anonymous
+    // callers could otherwise write events against any group's metrics
+    // (API review, 2027-01-01). Invite-link opens keep their anonymity.
+    groupId: userId && typeof body.groupId === 'string' ? body.groupId : null,
+    planId: userId && typeof body.planId === 'string' ? body.planId : null,
     props: typeof body.props === 'object' && body.props ? body.props : {},
   });
 

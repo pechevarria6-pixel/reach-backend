@@ -126,17 +126,24 @@ export async function POST(req: NextRequest) {
     else added.push(...extras);
   }
 
-  // Invite anyone named by email who has no account yet; anyone who does is
-  // added straight away, so the caller doesn't have to know which is which.
+  // Invite anyone named by email who has no account yet. Anyone who does is
+  // added only if they already share a group with the creator; anybody else
+  // is asked, exactly as a name search asks (API review, 2027-01-01 — an
+  // email used to put any account straight into the group).
   let invited: string[] = [];
+  let askedByEmail: string[] | null = [];
   const emails = [...new Set((body.inviteEmails || []).map(normalizeEmail).filter(Boolean))];
   if (emails.length) {
     const { data: known } = await supabase.from('users').select('id, email').in('email', emails);
     const knownByEmail = new Map((known || []).map(u => [u.email, u.id]));
 
-    const directIds = emails
+    const knownIds = emails
       .map(e => knownByEmail.get(e))
       .filter((id): id is string => !!id && id !== user.id && !extras.includes(id));
+    const mine = knownIds.length ? (await circleOf(supabase, user.id)) ?? new Set<string>() : new Set<string>();
+    const directIds = knownIds.filter(id => mine.has(id));
+    const askIds = knownIds.filter(id => !mine.has(id));
+    if (askIds.length) askedByEmail = await askToJoin(supabase, { groupId: group.id, by: user.id, userIds: askIds }, pushSender());
     if (directIds.length) {
       const { error: directErr } = await supabase.from('group_members').insert(
         directIds.map(uid => ({ group_id: group.id, user_id: uid, role: 'member' }))
@@ -174,5 +181,8 @@ export async function POST(req: NextRequest) {
   const { error: audit } = await supabase.from('audit_logs').insert({ user_id: user.id, action: 'group_created', resource: 'groups', resource_id: group.id, success: true });
   if (audit) console.error('[audit] could not record group_created', { code: audit.code });
 
-  return NextResponse.json({ group, invited, notYetIn: toAsk, askFailed: asked === null || asked.length < toAsk.length }, { status: 201 });
+  return NextResponse.json({
+    group, invited, notYetIn: toAsk,
+    askFailed: asked === null || asked.length < toAsk.length || askedByEmail === null,
+  }, { status: 201 });
 }

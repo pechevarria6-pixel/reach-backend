@@ -96,6 +96,14 @@ export function tableWatchDeps(db: SupabaseClient): TableWatchDeps {
         const { plan, error: planError } = await readPlan(db, b.plan_id);
         if (planError) return null;
         if (!plan) return { gone: true };
+        // Whoever set the watch has to still be in the group: a member who
+        // left, or was removed, went on holding tables on the group's booking
+        // in their own name (API review, 2027-01-01). Unreadable is not a
+        // yes — the check is skipped this run, not acted on.
+        const { data: still, error: memberErr } = await db.from('group_members').select('user_id')
+          .eq('group_id', (plan as { group_id?: string }).group_id ?? '').eq('user_id', row.user_id).maybeSingle();
+        if (memberErr) return null;
+        if (!still) return { gone: true };
         const t = await bookingTarget(db, plan, b);
         // The line now cites another venue, or none: this watch was for the one it cited.
         if (t.venueRef !== row.target_ref) return { gone: true };

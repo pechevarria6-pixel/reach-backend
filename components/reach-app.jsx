@@ -17653,7 +17653,8 @@ export default function ReachApp({realUser,onSignOut}={}){
       if(!res.ok){
         const err=await res.json().catch(()=>({}));
         console.error("[itinerary] save rejected",res.status,err);
-        showToast("Couldn't save those days — they're only on this device");
+        // A refusal says why (the organiser makes changes; suggest instead).
+        showToast(res.status===403&&err.error?err.error:"Couldn't save those days — they're only on this device");
         return false;
       }
       const plan=groups.flatMap(g=>g.plans.map(p=>({...p,groupName:g.name}))).find(p=>p.id===planId);
