@@ -86,7 +86,10 @@ test('every model call in the route goes through the metered wrapper', () => {
 
 test('options take the small model and the itinerary the large one, each with a hard cap', () => {
   // C2: small for the three options, large only for the final itinerary.
-  assert.match(ROUTE, /const FAST_MODEL = 'claude-haiku-4-5'/);
+  // The names moved to lib/ai-models.ts (2027-01-02), where the deep health
+  // check reads them too.
+  assert.match(readFileSync(new URL('../../lib/ai-models.ts', import.meta.url), 'utf8'), /export const FAST_MODEL = 'claude-haiku-4-5'/);
+  assert.match(ROUTE, /import \{ FAST_MODEL, QUALITY_MODEL \} from '@\/lib\/ai-models'/);
   const calls = [...ROUTE.matchAll(/await withSchemaFallback\(([\s\S]*?)\)(?:;|\.catch)/g)].map(c => c[1]);
   const options = calls.filter(c => /'trips generate/.test(c));
   const large = calls.filter(c => /'trips (itinerary|slot)'/.test(c));

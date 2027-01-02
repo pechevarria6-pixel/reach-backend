@@ -1,0 +1,87 @@
+# The live end-to-end tests, every night, against production, signed in as the
+# two QA accounts (REACH-PRODUCT-FIXES-BUILD.md, Phase 1). These are the same
+# specs run by hand before a release: tests/reach.spec.ts and
+# tests/two-person.spec.ts. Their writes stay in the QA groups.
+#
+# A failure is sent down the same alert path as the health check: this run
+# fails (GitHub's notice), and it posts to /api/health/notify, which emails
+# the owner — at most once every 6 hours.
+#
+# Needs these repository secrets (Settings → Secrets and variables → Actions):
+#   CRON_SECRET, APP_URL              as for health-alert.yml
+#   E2E_CLERK_PUBLISHABLE_KEY         the production Clerk instance's keys, used
+#   E2E_CLERK_SECRET_KEY              only to mint Clerk testing sign-ins
+#   TEST_EMAIL, TEST_EMAIL_2          the +qa and +qa2 accounts
+# Without them a scheduled run FAILS, rather than passing with a notice.
+#
+# The repository is public: secrets reach steps only through `env:`, and the
+# HTML report (which can hold page text) is not uploaded.
+name: Nightly live tests
+
+on:
+  schedule:
+    # 07:17 UTC: small hours in the U.S., off the top of the hour.
+    - cron: '17 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-nightly
+  cancel-in-progress: false
+
+jobs:
+  e2e:
+    name: Live tests on production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      E2E_CLERK_PUBLISHABLE_KEY: ${{ secrets.E2E_CLERK_PUBLISHABLE_KEY }}
+      E2E_CLERK_SECRET_KEY: ${{ secrets.E2E_CLERK_SECRET_KEY }}
+      TEST_EMAIL: ${{ secrets.TEST_EMAIL }}
+      TEST_EMAIL_2: ${{ secrets.TEST_EMAIL_2 }}
+      TEST_URL: https://www.alcanzar.io
+    steps:
+      - name: Check the secrets are there
+        run: |
+          missing=""
+          for n in E2E_CLERK_PUBLISHABLE_KEY E2E_CLERK_SECRET_KEY TEST_EMAIL TEST_EMAIL_2; do
+            [ -z "${!n}" ] && missing="$missing $n"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Nightly live tests are not running — add these repository secrets:$missing"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Run the live tests
+        id: tests
+        run: npx playwright test tests/reach.spec.ts tests/two-person.spec.ts --project=chromium --reporter=line
+
+      - name: Tell the owner
+        if: failure()
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: ${{ secrets.APP_URL }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$CRON_SECRET" ] || [ -z "$APP_URL" ]; then
+            echo "::error::CRON_SECRET and APP_URL are not set, so only GitHub's notice reports this failure"
+            exit 0
+          fi
+          curl -sS --max-time 30 -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" -H "Content-Type: application/json" \
+            -d "{\"source\":\"e2e-nightly\",\"run\":\"$RUN\"}" \
+            "${APP_URL%/}/api/health/notify"; echo

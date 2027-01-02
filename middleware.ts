@@ -1,5 +1,6 @@
 import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server';
 import { NextResponse, type NextFetchEvent, type NextRequest } from 'next/server';
+import { report } from '@/lib/report';
 
 const isPublicRoute = createRouteMatcher([
   '/',
@@ -101,11 +102,11 @@ export default async function middleware(req: NextRequest, ev: NextFetchEvent) {
     return await withClerk(req, ev);
   } catch (error) {
     const { pathname, searchParams } = req.nextUrl;
-    console.error('[middleware] Clerk could not read the session', {
-      pathname,
-      cleared: searchParams.has(CLEARED),
-      error: error instanceof Error ? error.message : String(error),
-    });
+    // Reported as well as logged: this runs at the edge, where the function
+    // logs are the least read of all.
+    // The first path segment only: an invitation's path carries its token.
+    const section = pathname.split('/')[1] || 'home';
+    report(error, { where: 'middleware', extra: { section, cleared: searchParams.has(CLEARED) }, tags: { step: section.slice(0, 60) } });
 
     if (pathname.startsWith('/api')) {
       return NextResponse.json(

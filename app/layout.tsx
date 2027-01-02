@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from 'next';
 import { Fraunces, Inter } from 'next/font/google';
 import { SHELL, SURFACE, THEME_SCRIPT } from '@/lib/brand';
 import '@/styles/theme.css';
+import ErrorReporter from '@/components/error-reporter';
 
 // Fraunces for display — the reference screens' headings are a high-contrast
 // serif and Fraunces is the closest of the free families, with Playfair
@@ -88,6 +89,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </head>
         <body style={{ margin: 0, background: 'var(--shell-page)' }}>
           {children}
+          <ErrorReporter />
         </body>
       </html>
     </ClerkProvider>
