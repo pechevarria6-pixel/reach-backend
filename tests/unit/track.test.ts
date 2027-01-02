@@ -54,8 +54,9 @@ test('only the listed names may be written', () => {
   // 17 before the onboarding quiz v3, whose section 8 adds eleven, nine more
   // for the checkout spec of 2026-09-25, and two for the pilot gate's debrief
   // and reconnection question (2026-11-08), and six for the pilot metrics
-  // (Observe, 2026-11-08).
-  assert.equal(EVENT_NAMES.length, 48);
+  // (Observe, 2026-11-08), and one for a hand-off to a partner's site
+  // (2027-01-02).
+  assert.equal(EVENT_NAMES.length, 49);
   for (const n of ['contribution_processing', 'contribution_failed', 'contribution_reversed']) assert.equal(isEventName(n), true, n);
   for (const n of ['debrief_submitted', 'reconnection_answered']) assert.equal(isEventName(n), true, n);
   for (const n of ['ai_generation', 'generation_rate_limited', 'chip_in_requested',
@@ -110,7 +111,7 @@ const CHECKOUT_EVENTS = [
   'checkout_state_shown', 'checkout_cta_tapped', 'slot_unfilled',
   'itinerary_item_dropped_location', 'itinerary_item_swapped',
   'settle_up_link_opened',
-  'settle_up_marked_paid', 'celebration_shown',
+  'settle_up_marked_paid', 'celebration_shown', 'handoff_opened',
 ];
 
 // A next trip from the close card is a plan that exists, which only the plan

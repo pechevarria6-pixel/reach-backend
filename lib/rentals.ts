@@ -1,4 +1,4 @@
-import { withExpediaAffiliate } from './booking/affiliate.ts';
+import { expediaAffiliateLink } from './affiliate/expedia.ts';
 // ─── Whole-house rentals: deep links, nothing else ───────────────────────
 // Reach does not book these and does not pretend to. Airbnb and Vrbo have no
 // partner API we can use, and scraping either — directly or through one of the
@@ -24,7 +24,7 @@ export type RentalSearch = {
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A usable pair of nights, or nothing. */
-function nights(checkin?: string | null, checkout?: string | null): [string, string] | null {
+export function nights(checkin?: string | null, checkout?: string | null): [string, string] | null {
   if (typeof checkin !== 'string' || typeof checkout !== 'string') return null;
   if (!ISO.test(checkin) || !ISO.test(checkout)) return null;
   // A checkout on or before the arrival is a typo, and sending it would land
@@ -34,13 +34,13 @@ function nights(checkin?: string | null, checkout?: string | null): [string, str
 }
 
 /** Both sites cap a party size long before this; 16 is Airbnb's own ceiling. */
-function party(adults?: number | null): number | null {
+export function party(adults?: number | null): number | null {
   if (typeof adults !== 'number' || !Number.isFinite(adults)) return null;
   const n = Math.round(adults);
   return n >= 1 ? Math.min(n, 16) : null;
 }
 
-function place(location: string): string | null {
+export function place(location: string): string | null {
   const trimmed = (location || '').trim();
   return trimmed ? trimmed.slice(0, 120) : null;
 }
@@ -84,8 +84,8 @@ export function vrboSearchUrl(search: RentalSearch): string | null {
   }
   const people = party(search.adults);
   if (people) url.searchParams.set('adults', String(people));
-  // Carries the Expedia Group affiliate tag once the owner has joined (L1).
-  return withExpediaAffiliate(url.toString());
+  // Wrapped as an Expedia Group affiliate link once the owner switches it on.
+  return expediaAffiliateLink('vrbo', url.toString());
 }
 
 /** Both links for one plan, for the lodging card. */

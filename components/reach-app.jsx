@@ -22,7 +22,7 @@ import { afterRebuild, afterAwayRebuild } from "@/lib/itinerary-rebuild";
 import { awayLines, awayCardRows, oldIdeaLines, previewFlying, rowOf } from "@/lib/away-lines";
 import { ticketSources } from "@/lib/tickets";
 import { findLinks } from "@/lib/find-links";
-import { rentalLinks } from "@/lib/rentals";
+import { AFFILIATE_DISCLOSURE } from "@/lib/affiliate/expedia";
 import { flightSearchUrl } from "@/lib/booking/duffel-map";
 import { pollWhileVisible } from "@/lib/poll";
 import { dateRangeProblem } from "@/lib/field-errors";
@@ -4668,6 +4668,17 @@ function PlanPreferencesScreen({onBack,planId,groupId,groups,groupsLoading,refre
 // runs scoreQuiz itself; the result on screen is the one the server sent back.
 
 /** Instrumentation must never delay or fail anything, so nothing awaits it. */
+// A hand-off link was opened. Counted with a beacon, which survives the tab
+// switching to the partner's site; the href stays the partner's own link
+// (no Reach redirect). Partner, brand and plan only — nothing about a person.
+function handoffOpened(link,planId){
+  try{
+    const body=JSON.stringify({name:"handoff_opened",props:{partner:String(link?.provider||"").slice(0,30),brand:String(link?.brand||"").slice(0,20),affiliate:link?.affiliate?"yes":"no"},...(planId?{planId}:{})});
+    if(navigator.sendBeacon&&navigator.sendBeacon("/api/track",new Blob([body],{type:"application/json"})))return;
+    void fetch("/api/track",{method:"POST",headers:{"Content-Type":"application/json"},body,keepalive:true}).catch(()=>{});
+  }catch(e){console.error("[handoff] could not count the tap",e);}
+}
+
 function trackEvent(name,props,{planId=null,groupId=null}={}){
   void fetch("/api/track",{method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({name,props:props||{},...(planId?{planId}:{}),...(groupId?{groupId}:{})})}).catch(()=>{});
@@ -14362,15 +14373,71 @@ function BookingUndo({line,toast,onChanged}){
   );
 }
 
+// Where else a stay can be booked, when Reach could not book it: every site
+// the server lists for this trip (GET /api/plans/[planId]/stay-links), each
+// naming where it goes. After a tap the person is asked whether they booked
+// it there — the existing "I've got it" route, told which site — so the trip
+// shows the stay and settle-up counts it.
+function StayHandoffs({planId,row,toast,onChanged}){
+  const [links,setLinks]=useState(null);
+  const [went,setWent]=useState(null);
+  const [number,setNumber]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [err,setErr]=useState(null);
+  useEffect(()=>{
+    if(!planId||isTempId(planId))return;
+    let live=true;
+    fetch(`/api/plans/${planId}/stay-links`).then(r=>r.ok?r.json():{links:[]}).then(d=>{if(live)setLinks(Array.isArray(d.links)?d.links:[]);})
+      .catch(e=>{console.error("[stays] could not list where else to book",{planId},e);if(live)setLinks([]);});
+    return()=>{live=false;};
+  },[planId]);
+  if(!links?.length)return null;
+  const btn={background:"none",border:"1px solid var(--line-strong)",color:"var(--ink)",fontSize:12.5,fontWeight:600,padding:"7px 12px",borderRadius:999,cursor:"pointer",minHeight:36,textDecoration:"none"};
+  const booked=async()=>{
+    if(busy||!row?.id)return;
+    setBusy(true);setErr(null);
+    try{
+      const r=await fetchWithin(`/api/bookings/${row.id}/confirmation`,{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({bookedOn:went.provider,confirmationNumber:number.trim()||null})},20000,"saving your stay");
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok){setErr(d.error||"That couldn't be saved just now — try again.");setBusy(false);return;}
+      toast(`Saved · your stay on ${went.provider} is on the trip`);
+      setWent(null);setNumber("");
+      await onChanged?.();
+    }catch(e){console.error("[stays] could not save a stay booked elsewhere",{id:row?.id},e);setErr("We didn't hear back — check your connection and try again.");}
+    setBusy(false);
+  };
+  const paid=links.filter(l=>l.affiliate);
+  return(
+    <div style={{marginTop:10}}>
+      <div style={{fontSize:12,color:C.t3,marginBottom:6}}>Or book it yourself:</div>
+      <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+        {links.map(l=>(
+          <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer" onClick={()=>{handoffOpened(l,planId);setWent(l);setErr(null);}} style={btn}>{l.label} →</a>
+        ))}
+      </div>
+      {paid.length>0&&<div style={{fontSize:11.5,color:C.t3,marginTop:6,lineHeight:1.45}}>{paid.map(l=>l.provider).join(", ")}: {AFFILIATE_DISCLOSURE}</div>}
+      {went&&(
+        <div style={{marginTop:10,padding:"10px 12px",border:"1px solid var(--line)",borderRadius:12,background:"var(--surface)"}}>
+          <div style={{fontSize:13,color:"var(--ink)",marginBottom:8}}>Booked it on {went.provider}?</div>
+          <input value={number} onChange={e=>setNumber(e.target.value)} placeholder="Confirmation number (optional)" maxLength={60}
+            style={{width:"100%",boxSizing:"border-box",padding:"9px 11px",borderRadius:10,border:"1px solid var(--line-strong)",background:"var(--bg)",color:"var(--ink)",fontSize:13,marginBottom:8}}/>
+          {err&&<div style={{fontSize:12.5,color:C.red,marginBottom:6}}>{err}</div>}
+          <div style={{display:"flex",gap:8}}>
+            <button style={btn} disabled={busy} onClick={()=>setWent(null)}>Not yet</button>
+            <button style={{...btn,background:C.accent,color:C.onAccent,border:"none"}} disabled={busy} onClick={booked}>{busy?"Saving…":"Yes, I booked it"}</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function bookElsewhere(row,plan,party){
   if(!row)return [];
-  if(row.vertical==="hotel"){
-    const where=plan?.destinationCity||row.request_payload?.hotel?.city||null;
-    if(!where)return [];
-    const dates={checkin:plan?.startDate||undefined,checkout:plan?.endDate||undefined};
-    const hotels=`https://www.google.com/travel/hotels/${encodeURIComponent(where)}${dates.checkin&&dates.checkout?`?q=${encodeURIComponent(`hotels in ${where} ${dates.checkin} to ${dates.checkout}`)}`:""}`;
-    return [{label:"Search hotels",url:hotels},...rentalLinks({location:where,...dates,adults:party||undefined}).map(r=>({label:`Search ${r.provider}`,url:r.url}))];
-  }
+  // A stay's links come from the server (StayHandoffs), where the affiliate
+  // switch lives.
+  if(row.vertical==="hotel")return [];
   if(row.vertical==="flight"){
     const f=row.request_payload?.flight||{};
     const url=flightSearchUrl({origin:f.origin,destination:f.destination,departDate:f.departDate||plan?.startDate||undefined,returnDate:f.returnDate||(plan?.endDate&&plan.endDate!==plan.startDate?plan.endDate:undefined)});
@@ -15288,6 +15355,7 @@ function CheckoutScreenV2({onBack,replace,planId,groupId,groups,um,updateGroup,t
               {/* A stay or a flight has one provider behind it here, so a
                   refusal also says where else to book it — never only "try
                   again" (booking audit, 2027-01-01). */}
+              {row?.vertical==="hotel"&&<StayHandoffs planId={planId} row={row} toast={toast} onChanged={()=>{setPhase("loading");load();}}/>}
               {(()=>{
                 const elsewhere=bookElsewhere(row,plan,participants);
                 if(!elsewhere.length)return null;
@@ -15296,7 +15364,7 @@ function CheckoutScreenV2({onBack,replace,planId,groupId,groups,um,updateGroup,t
                     <div style={{fontSize:12,color:C.t3,marginBottom:6}}>Or book it yourself:</div>
                     <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
                       {elsewhere.map(l=>(
-                        <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer" style={{...btn,textDecoration:"none"}}>{l.label} →</a>
+                        <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer" onClick={()=>handoffOpened(l,plan?.id)} style={{...btn,textDecoration:"none"}}>{l.label} →</a>
                       ))}
                     </div>
                   </div>

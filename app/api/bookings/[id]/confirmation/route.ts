@@ -38,17 +38,29 @@ import { statedCents } from '@/lib/rail/expense';
 import { settleUpLine } from '@/lib/rail/settle-up-line';
 
 const MIGRATION = 'sql/booking-confirmation-2026-09-25.sql';
+
+// A stay Reach could not book, booked by the person on one of the sites the
+// screen handed them to (lib/stay-links.ts, 2027-01-02). The row stops being
+// Reach's to buy — mode 'redirect', the site as its provider — and is then
+// marked done exactly like any other booking made elsewhere, settle-up
+// included. What the group paid in for a room Reach never bought is then
+// spare, and checkout's existing refund step offers it back.
+const BOOKED_ON: Record<string, string> = {
+  Google: 'google', Expedia: 'expedia', 'Hotels.com': 'hotels.com', Airbnb: 'airbnb', Vrbo: 'vrbo',
+};
 const RETURNED = 'id, plan_id, vertical, status, mode, provider, provider_ref, redirect_url, updated_at';
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
-  const body = await req.json().catch(() => ({})) as { confirmationNumber?: unknown; amountCents?: unknown };
+  const body = await req.json().catch(() => ({})) as { confirmationNumber?: unknown; amountCents?: unknown; bookedOn?: unknown };
+  const bookedOn = typeof body?.bookedOn === 'string' ? BOOKED_ON[body.bookedOn] ?? null : null;
+  if (body?.bookedOn !== undefined && !bookedOn) return NextResponse.json({ error: "That isn't one of the sites this stay was handed to." }, { status: 400 });
   const input = confirmationInput(body?.confirmationNumber);
   if (input.ok === false) return NextResponse.json({ error: input.error }, { status: 400 });
   const number = input.value;
 
   const { data: booking, error: readErr } = await createServerClient()
     .from('bookings')
-    .select('id, plan_id, group_id, vertical, detail, price_cents, status, mode, provider, approved_at, updated_at')
+    .select('id, plan_id, group_id, vertical, detail, price_cents, status, mode, provider, provider_ref, approved_at, updated_at')
     .eq('id', params.id).maybeSingle();
   if (readErr) {
     console.error('[confirmation] could not read the booking', { id: params.id, code: readErr.code });
@@ -59,20 +71,30 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   const ctx = await requirePlanMember(booking.plan_id);
   if (isFail(ctx)) return ctx.error;
 
+  if (bookedOn) {
+    if (booking.vertical !== 'hotel') return NextResponse.json({ error: 'Only a stay can be marked as booked on another site here.' }, { status: 400 });
+    // A room Reach did book is cancelled through Reach, never overwritten.
+    if (booking.status === 'confirmed' && booking.provider_ref) {
+      return NextResponse.json({ error: 'Reach already booked this room. Cancel it first if you have booked somewhere else.' }, { status: 409 });
+    }
+    if (booking.status === 'cancelled') {
+      return NextResponse.json({ error: "This one was taken off the trip, so there's nothing to mark as done." }, { status: 409 });
+    }
+  }
   // Not reachBuys: that is about money, and a table Reach booked costs nothing.
-  const settled = settledByReach(booking);
+  const settled = bookedOn ? null : settledByReach(booking);
   if (settled) return NextResponse.json({ error: settled }, { status: 409 });
   if (midClaim(booking)) {
     return NextResponse.json({ error: 'Somebody is booking this right now.' }, { status: 409 });
   }
-  if (booking.status === 'cancelled' || booking.status === 'failed') {
+  if (!bookedOn && (booking.status === 'cancelled' || booking.status === 'failed')) {
     return NextResponse.json({
       error: "This one was taken off the trip, so there's nothing to mark as done. Open checkout for what's still to book.",
     }, { status: 409 });
   }
 
   const now = new Date().toISOString();
-  const base = { status: 'confirmed', fulfilled_by: ctx.user.id, updated_at: now };
+  const base = { status: 'confirmed', fulfilled_by: ctx.user.id, updated_at: now, ...(bookedOn ? { mode: 'redirect', provider: bookedOn } : {}) };
   const write = (fields: Record<string, unknown>) => atVersion(ctx.db.from('bookings')
     .update(fields).eq('id', params.id), booking.updated_at)
     .select(RETURNED).maybeSingle();
@@ -125,7 +147,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   const stated = statedCents(body?.amountCents);
   const priced = Number((booking as { price_cents?: unknown }).price_cents) || 0;
   const cap = priced > 0 ? priced * 3 : 500_000;
-  const expense = booking.status === 'confirmed' ? 'already' : await settleUpLine(ctx, booking, stated !== null ? Math.min(stated, cap) : null);
+  const expense = booking.status === 'confirmed' ? 'already' : await settleUpLine(ctx, bookedOn ? { ...booking, mode: 'redirect', provider: bookedOn } : booking, stated !== null ? Math.min(stated, cap) : null);
   return NextResponse.json({ booking: { ...res.data, confirmation_number: kept ? number : null }, kept, expense });
 }
 

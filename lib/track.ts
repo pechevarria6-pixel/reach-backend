@@ -52,6 +52,9 @@ export const EVENT_NAMES = [
   // the state and the CTA's id — never its words.
   'checkout_state_shown',
   'checkout_cta_tapped',
+  // A hand-off to a partner's site (a stay search, a rental car), from the
+  // link's own tap: partner, brand, plan — never who.
+  'handoff_opened',
   // A slot the plan wanted filled and nothing we hold could fill — the count
   // that says where coverage is thin, rather than a shrug on a screen.
   'slot_unfilled',
@@ -136,6 +139,9 @@ export const BROWSER_EVENT_NAMES: readonly EventName[] = [
   // a server route also knows the moment it may emit the same name.
   'checkout_state_shown',
   'checkout_cta_tapped',
+  // A hand-off to a partner's site (a stay search, a rental car), from the
+  // link's own tap: partner, brand, plan — never who.
+  'handoff_opened',
   'slot_unfilled',
   'itinerary_item_dropped_location',
   'itinerary_item_swapped',
