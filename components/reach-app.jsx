@@ -11384,6 +11384,16 @@ function ChangeSheet({plan,planId,groupId,item,booking,solo,locked,toast,onClose
   );
 }
 
+/** A phone number as a person reads it: "+18438055900" is "(843) 805-5900".
+ *  Only North American numbers are reshaped; anything else shows as stored.
+ *  The link still dials the digits. */
+function readablePhone(raw){
+  const s=String(raw||"").trim();
+  const d=s.replace(/[^0-9]/g,"");
+  const na=d.length===11&&d.startsWith("1")?d.slice(1):d.length===10&&!s.startsWith("+")?d:null;
+  return na?`(${na.slice(0,3)}) ${na.slice(3,6)}-${na.slice(6)}`:s;
+}
+
 function ItemActions({item,markGot,tight,city}){
   if(!item)return null;
   const ticketed=item.type==="event"&&item.venue_website;
@@ -11460,7 +11470,7 @@ function ItemActions({item,markGot,tight,city}){
           style={{display:"inline-flex",alignItems:"center",gap:6,
             border:`1px solid ${C.border}`,color:C.accentText,fontSize:12.5,fontWeight:600,
             padding:"7px 12px",borderRadius:999,textDecoration:"none"}}>
-          📞 {item.venue_phone}
+          📞 {readablePhone(item.venue_phone)}
         </a>
       )}
       {looks.map(l=>(
@@ -12917,7 +12927,10 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
             <div><HoldToggle bookingId={b.id} status={b.status} toast={toast} onChanged={refreshBookings}/></div>
           </>
         )}
-        {status&&<div style={{fontSize:11.5,marginTop:6,fontWeight:600,color:t.done?C.green:t.optional?C.t2:C.accentText}}>{t.done?"✓ ":""}{status}</div>}
+        {/* Only what the pill above does not already say: it is done, or Reach
+            books it. "Table optional" over "Optional — reserve a table" was
+            the same words twice. */}
+        {status&&(t.done||t.who==="reach")&&<div style={{fontSize:11.5,marginTop:6,fontWeight:600,color:t.done?C.green:C.accentText}}>{t.done?"✓ ":""}{status}</div>}
         {table
           ?<TableReserve entry={table} planId={planId} solo={soloTrip} toast={toast} onChanged={tablesChanged} makeRow={makeTableRow}
             onMarkLine={async(itemId)=>{const row=(plan.itinerary||[]).find(r=>r.id===itemId);if(row)await markGot(row);}}/>
@@ -13810,6 +13823,18 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
                           sentence above happened to mention it. If we do not
                           tell somebody there is a quiz on Wednesday, they
                           do not know, and they cannot invite anybody to it. */}
+                      {/* With the other facts, before any button: how to pay is something
+                          to know before going, not under "Change". A real payment note runs to a sentence — "cards at the
+                          restaurant, cash only for drinks and cover" — so it is
+                          a line, not a pill. Cash-only gets the warm colour
+                          because it is the one that ruins an evening. */}
+                      {item.payment_note&&(
+                        <div style={{display:"flex",gap:6,marginTop:6,fontSize:12,lineHeight:1.5,
+                          color:/cash only/i.test(item.payment_note)?C.amber:C.t2}}>
+                          <span style={{flexShrink:0}}>{/cash only/i.test(item.payment_note)?"💵":"💳"}</span>
+                          <span>{item.payment_note}</span>
+                        </div>
+                      )}
                       {item.venue_note&&(
                         <div style={{display:"flex",gap:6,marginTop:6,fontSize:12,lineHeight:1.5,color:C.t2}}>
                           <span style={{flexShrink:0}}>🗓️</span>
@@ -13847,17 +13872,6 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
                       {!(trackedOf(item)?.done)&&<ChangeLink item={item}/>}
                       {!(trackedOf(item)?.done)&&<LineSuggestions planId={planId} item={item} list={suggestionsFor(item)} canApply={suggestions.canApply}
                         toast={toast} onList={setLineSuggestions} onSwapped={lineSwapped}/>}
-                      {/* A real payment note runs to a sentence — "cards at the
-                          restaurant, cash only for drinks and cover" — so it is
-                          a line, not a pill. Cash-only gets the warm colour
-                          because it is the one that ruins an evening. */}
-                      {item.payment_note&&(
-                        <div style={{display:"flex",gap:6,marginTop:6,fontSize:12,lineHeight:1.5,
-                          color:/cash only/i.test(item.payment_note)?C.amber:C.t2}}>
-                          <span style={{flexShrink:0}}>{/cash only/i.test(item.payment_note)?"💵":"💳"}</span>
-                          <span>{item.payment_note}</span>
-                        </div>
-                      )}
                       {/* Whose wish this answers. The itinerary is written
                           from what each member said about this trip, and
                           without this it could answer somebody and never

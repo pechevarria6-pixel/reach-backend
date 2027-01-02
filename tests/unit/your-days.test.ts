@@ -28,6 +28,7 @@ test('a line that needs booking carries its own button, on its day', () => {
 test('a table is offered, never required', () => {
   assert.match(app, /t\.optional\?"Optional — reserve a table if you'd like one"/);
   assert.match(app, /item\.type==="restaurant"\n\s*\?<span className="pill pill-m">Table optional<\/span>/);
+  assert.match(app, /\{status&&\(t\.done\|\|t\.who==="reach"\)&&<div/, 'the status line never repeats the pill');
 });
 
 test('every line can be changed, re-timed or taken off where it is, and every day added to', () => {
