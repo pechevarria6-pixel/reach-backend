@@ -22,12 +22,12 @@ type Booking = {
 export const EXPENSE_BOOKING_MIGRATION = 'sql/rail-expense-booking-2026-11-08.sql';
 
 const NOUN: Record<string, string> = {
-  flight: 'Flights', hotel: 'Stay', activity: 'Activity', event: 'Tickets', restaurant: 'Dinner',
+  flight: 'Flights', hotel: 'Stay', activity: 'Activity', event: 'Tickets', restaurant: 'Dinner', car: 'Rental car',
 };
 
 const PROVIDER: Record<string, string> = {
   ticketmaster: 'Ticketmaster', stubhub: 'StubHub', seatgeek: 'SeatGeek', resy: 'Resy',
-  opentable: 'OpenTable', yelp: 'Yelp', airbnb: 'Airbnb', vrbo: 'Vrbo', expedia: 'Expedia',
+  opentable: 'OpenTable', yelp: 'Yelp', airbnb: 'Airbnb', vrbo: 'Vrbo', expedia: 'Expedia', 'hotels.com': 'Hotels.com',
   viator: 'Viator', duffel: 'the airline', airline: 'the airline',
 };
 

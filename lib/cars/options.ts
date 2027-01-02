@@ -47,17 +47,31 @@ export function rankCarOptions(options: CarOption[], groupSize: number): CarOpti
 const norm = (s: unknown) => String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 
 /**
- * Every source's list as one: the same agency, car class and pickup place
- * offered twice is one car, and the lower total is kept. A source that
- * failed simply contributes nothing.
+ * Every source's list as one. The same agency, car class and pickup place
+ * offered by two sources is one car: the source with the cheapest offer for
+ * it keeps all its rates, and the other sources' offers of it are dropped (on
+ * a tie, the source whose cheapest offer Reach can book wins). Within one
+ * source nothing is merged — one company's postpaid and prepaid rates for
+ * the same car are different offers, and merging them would keep the
+ * cheaper even when only the other can be booked. A source that failed
+ * contributes nothing.
  */
 export function mergeCarOptions(lists: CarOption[][]): CarOption[] {
-  const best = new Map<string, CarOption>();
-  for (const o of lists.flat()) {
-    if (!o || !Number.isFinite(o.totalPriceCents) || o.totalPriceCents <= 0) continue;
-    const key = `${norm(o.agency)}|${norm(o.carClass)}|${norm(o.pickupPlace)}`;
-    const had = best.get(key);
-    if (!had || o.totalPriceCents < had.totalPriceCents) best.set(key, o);
+  const all = lists.flat().filter(o => o && Number.isFinite(o.totalPriceCents) && o.totalPriceCents > 0);
+  const keyOf = (o: CarOption) => `${norm(o.agency)}|${norm(o.carClass)}|${norm(o.pickupPlace)}`;
+  // Each source's cheapest offer for each car.
+  const best = new Map<string, Map<string, CarOption>>();
+  for (const o of all) {
+    const bySource = best.get(keyOf(o)) ?? new Map<string, CarOption>();
+    const had = bySource.get(o.source);
+    if (!had || o.totalPriceCents < had.totalPriceCents || (o.totalPriceCents === had.totalPriceCents && o.bookable && !had.bookable)) bySource.set(o.source, o);
+    best.set(keyOf(o), bySource);
   }
-  return [...best.values()];
+  // The source that wins each car.
+  const winner = new Map<string, string>();
+  for (const [key, bySource] of best) {
+    const top = [...bySource.values()].sort((a, b) => a.totalPriceCents - b.totalPriceCents || Number(b.bookable) - Number(a.bookable))[0];
+    winner.set(key, top.source);
+  }
+  return all.filter(o => winner.get(keyOf(o)) === o.source);
 }

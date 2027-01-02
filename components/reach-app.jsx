@@ -13461,7 +13461,7 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
                               ?<TableReserve entry={table} planId={planId} solo={soloTrip} toast={toast} onChanged={tablesChanged} makeRow={makeTableRow}
                                 onMarkLine={async(itemId)=>{const row=(plan.itinerary||[]).find(r=>r.id===itemId);if(row)await markGot(row);}}/>
                               :t.who==="you"&&!t.done&&<><ItemActions item={item} markGot={markGot} tight city={plan?.destinationCity||plan?.destination}/>
-                                {carLineSearch(item)&&<CarCompare {...carLineSearch(item)} party={(group?.members||[]).length||1} planId={planId}/>}</>}
+                                {carLineSearch(item)&&<CarCompare {...carLineSearch(item)} party={(group?.members||[]).length||1} planId={planId} itemId={isTempId(item.id)?null:item.id} onBooked={async()=>{await markGot(item);await refreshBookings?.();}}/>}</>}
                             {/* One Change per line on this tab: here for a line
                                 in the list to book, on the day below otherwise. */}
                             {!t.done&&<ChangeLink item={item}/>}
@@ -14386,7 +14386,7 @@ function BookingUndo({line,toast,onChanged}){
 // says may see cars; everyone else keeps the Kayak search link the plan
 // already had. Each option is a hand-off to the seller, and the line's own
 // "Got it" then marks it booked. Test results are marked as test prices.
-function CarCompare({where,start,end,party,planId}){
+function CarCompare({where,start,end,party,planId,itemId=null,onBooked}){
   const [on,setOn]=useState(null);
   const [state,setState]=useState({loading:false,data:null,error:null});
   useEffect(()=>{
@@ -14400,7 +14400,7 @@ function CarCompare({where,start,end,party,planId}){
   const search=async()=>{
     setState({loading:true,data:null,error:null});
     try{
-      const q=new URLSearchParams({where,start,end,party:String(party||1)});
+      const q=new URLSearchParams({where,start,end,party:String(party||1),...(planId&&!isTempId(planId)?{planId}:{})});
       const r=await fetchWithin(`/api/cars/search?${q}`,{},40000,"searching cars");
       const d=await r.json().catch(()=>({}));
       if(!r.ok)throw new Error(d.error||"Couldn't search cars just now");
@@ -14428,14 +14428,97 @@ function CarCompare({where,start,end,party,planId}){
               </div>
               <div style={{textAlign:"right"}}>
                 <div style={{fontSize:12.5,fontWeight:700,color:C.t1}}>{money(o.totalPriceCents)}</div>
+                {o.bookable&&o.rateId&&planId&&<CarBook option={o} planId={planId} itemId={itemId} onBooked={onBooked}/>}
+                {!o.bookable&&o.source==="duffel"&&<div style={{fontSize:11,color:C.t3}}>Paid when booked — Reach can't book this one yet</div>}
                 {o.bookingUrl&&<a href={o.bookingUrl} target="_blank" rel="noopener noreferrer" onClick={()=>handoffOpened({provider:o.seller,brand:o.source},planId)}
                   style={{fontSize:11.5,color:C.accentText,fontWeight:600,textDecoration:"none"}}>Book on {o.seller} →</a>}
               </div>
             </div>
           ))}
           {d.partial&&<div style={{fontSize:11,color:C.t3,marginTop:4}}>Still more coming in — search again in a moment for the full list.</div>}
+          {d.needs?.length>0&&<DriverAsk needs={d.needs} onSaved={search}/>}
         </div>
       )}
+    </div>
+  );
+}
+
+// The driver's details a rental company needs and Reach does not hold yet.
+// The country is asked here, once; the rest lives in the profile.
+function DriverAsk({needs,onSaved}){
+  const [code,setCode]=useState("US");
+  const [busy,setBusy]=useState(false);
+  const [err,setErr]=useState(null);
+  const country=needs.includes("country you live in");
+  const rest=needs.filter(n=>n!=="country you live in");
+  const save=async()=>{
+    setBusy(true);setErr(null);
+    try{
+      const r=await fetchWithin("/api/cars/driver",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({residenceCountryCode:code})},15000,"saving your country");
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok)throw new Error(d.error||"That couldn't be saved");
+      setBusy(false);onSaved?.();return;
+    }catch(e){console.error("[cars] could not save the driver's country",e);setErr(e.message);}
+    setBusy(false);
+  };
+  const names=new Intl.DisplayNames(["en"],{type:"region"});
+  const codes=["US","CA","MX","GB","IE","FR","DE","ES","IT","PT","NL","AU","NZ","BR","JP"];
+  return(
+    <div style={{marginTop:8,padding:"10px 12px",border:"1px solid var(--line)",borderRadius:12,background:"var(--surface)",fontSize:12.5,color:"var(--ink)",lineHeight:1.5}}>
+      {rest.length>0&&<div style={{marginBottom:country?8:0}}>To see cars Reach can book, add your {rest.join(", ")} in your profile — the rental company needs the driver's.</div>}
+      {country&&(
+        <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
+          <span>Which country do you live in?</span>
+          <select value={code} onChange={e=>setCode(e.target.value)} style={{padding:"6px 8px",borderRadius:8,border:"1px solid var(--line-strong)",background:"var(--bg)",color:"var(--ink)"}}>
+            {codes.map(c=><option key={c} value={c}>{names.of(c)}</option>)}
+          </select>
+          <button disabled={busy} onClick={save} style={{background:C.accent,color:C.onAccent,border:"none",borderRadius:999,padding:"6px 12px",fontWeight:600,fontSize:12.5,cursor:"pointer"}}>{busy?"Saving…":"Save"}</button>
+        </div>
+      )}
+      {err&&<div style={{color:C.red,marginTop:6}}>{err}</div>}
+    </div>
+  );
+}
+
+// Booking a car Reach books itself (Duffel Cars): the rental company's
+// quote first — its final price and terms — and only then the booking, on
+// a second press. Paid at the counter; Reach takes no card and no money.
+function CarBook({option,planId,itemId,onBooked}){
+  const [st,setSt]=useState(null); // null | {busy} | {quote,accepted,rose?} | {done} | {error,needs?}
+  const money=c=>"$"+(Math.round(c)/100).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+  const ask=async(confirm,accepted)=>{
+    setSt(s=>({...(s||{}),busy:true}));
+    try{
+      const r=await fetchWithin("/api/cars/book",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({planId,rateId:option.rateId,acceptedCents:accepted,itemId,...(confirm?{confirm:true}:{})})},70000,"booking the car");
+      const d=await r.json().catch(()=>({}));
+      if(d.code==="price_changed"){setSt({quote:d.quote,accepted:d.quote.totalPriceCents,rose:d.error});return;}
+      if(!r.ok){setSt({error:d.error||"That couldn't be booked just now.",needs:d.needs});return;}
+      if(d.status==="quoted"){setSt({quote:d.quote,accepted:d.quote.totalPriceCents});return;}
+      setSt({done:d.booking});
+      await onBooked?.(d.booking);
+    }catch(e){
+      console.error("[cars] booking did not answer",{rate:option.rateId},e);
+      setSt({error:confirm?"We didn't hear back, so it may be booked. Check your email from the rental company before booking another.":"We didn't hear back — nothing was booked. Try again."});
+    }
+  };
+  const btn={background:"none",border:"1px solid var(--line-strong)",color:"var(--ink)",fontSize:11.5,fontWeight:600,padding:"5px 10px",borderRadius:999,cursor:"pointer",marginTop:4};
+  if(st?.done)return <div style={{fontSize:11.5,color:C.green,fontWeight:600,marginTop:4}}>Booked ✓ {st.done.reference?`· ${st.done.reference}`:""}</div>;
+  if(st?.quote)return(
+    <div style={{marginTop:6,padding:"8px 10px",border:"1px solid var(--line)",borderRadius:10,background:"var(--surface)",textAlign:"left",maxWidth:260}}>
+      <div style={{fontSize:12,color:"var(--ink)",fontWeight:600}}>{st.rose||`${money(st.quote.totalPriceCents)} ${st.quote.currency}, paid at the counter`}</div>
+      {(st.quote.conditions||[]).slice(0,3).map((c,i)=><div key={i} style={{fontSize:11,color:C.t3,marginTop:3,lineHeight:1.4}}><b>{c.title}:</b> {c.text}</div>)}
+      {(st.quote.charges||[]).map((c,i)=><div key={`c${i}`} style={{fontSize:11,color:C.t3,marginTop:2}}>{c.description}: {money(c.amountCents)} {c.currency}</div>)}
+      <div style={{display:"flex",gap:6,marginTop:6}}>
+        <button style={btn} onClick={()=>setSt(null)}>Not now</button>
+        <button style={{...btn,background:C.accent,color:C.onAccent,border:"none"}} disabled={st.busy} onClick={()=>ask(true,st.accepted)}>{st.busy?"Booking…":st.rose?"Still book it":"Book it"}</button>
+      </div>
+    </div>
+  );
+  return(
+    <div>
+      <button style={btn} disabled={st?.busy} onClick={()=>ask(false,option.totalPriceCents)}>{st?.busy?"Checking…":"Book with Reach"}</button>
+      {st?.error&&<div style={{fontSize:11,color:C.red,marginTop:3,maxWidth:220}}>{st.error}</div>}
     </div>
   );
 }
@@ -14646,7 +14729,7 @@ function CheckoutScreenV2({onBack,replace,planId,groupId,groups,um,updateGroup,t
   const myShareCents=funding?.myRemainingCents??(
     shareDueCents(funding)??Math.round((plan?.budget||0)*100)
   );
-  const vIcon={flight:"\u2708\uFE0F",hotel:"\uD83C\uDFE8",activity:"\uD83C\uDFAF",event:"\uD83C\uDFDF\uFE0F",restaurant:"\uD83C\uDF7D\uFE0F"};
+  const vIcon={flight:"\u2708\uFE0F",hotel:"\uD83C\uDFE8",activity:"\uD83C\uDFAF",event:"\uD83C\uDFDF\uFE0F",restaurant:"\uD83C\uDF7D\uFE0F",car:"\uD83D\uDE97"};
 
   const load=async()=>{
     try{
