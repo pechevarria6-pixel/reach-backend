@@ -11130,7 +11130,30 @@ function LineSuggestions({planId,item,list,canApply,toast,onList,onSwapped}){
   );
 }
 
-function ChangeSheet({plan,planId,groupId,item,booking,solo,locked,toast,onClose,onSwapped,onList,onBookingsChanged,organiser=false,onMoveDates=null}){
+// Adding to a day, under that day's lines: what, and when. Saved like every
+// other edit to the days (PlanDetailScreen.addLine).
+function AddLine({day,onAdd,onCancel}){
+  const [title,setTitle]=useState("");
+  const [when,setWhen]=useState("");
+  const [busy,setBusy]=useState(false);
+  return(
+    <div style={{margin:"4px 20px 14px",padding:"12px 14px",border:`1px solid ${C.border}`,borderRadius:14,background:C.s2}}>
+      <div style={{fontSize:13,fontWeight:600,color:C.t1,marginBottom:8}}>Add to day {day}</div>
+      <input className="inp" aria-label="What" maxLength={120} value={title} onChange={e=>setTitle(e.target.value)}
+        placeholder="What — e.g. Sunset at the pier" style={{width:"100%",color:C.t1,marginBottom:8}}/>
+      <input className="inp" aria-label="When" maxLength={40} value={when} onChange={e=>setWhen(e.target.value)}
+        placeholder="When — e.g. 6:30 PM (optional)" style={{width:"100%",color:C.t1,marginBottom:10}}/>
+      <div style={{display:"flex",gap:8}}>
+        <button className="bsm" onClick={onCancel}>Cancel</button>
+        <button className="bsm bsm-p" disabled={!title.trim()||busy} onClick={async()=>{setBusy(true);await onAdd(day,title,when);setBusy(false);}}>{busy?"Adding…":"Add"}</button>
+      </div>
+    </div>
+  );
+}
+
+function ChangeSheet({plan,planId,groupId,item,booking,solo,locked,toast,onClose,onSwapped,onList,onBookingsChanged,organiser=false,onMoveDates=null,canEdit=false,onRemove=null,onRetime=null}){
+  const [when,setWhen]=useState(String(item?.time||"").replace(/^Day \d+ · /,""));
+  const [sure,setSure]=useState(false);
   const nightOut=plan?.type==="restaurant";
   const priced=PRICED_TYPES.has(item.type);
   const [alt,setAlt]=useState({loading:!priced||!booking,data:null,error:null});
@@ -11330,6 +11353,33 @@ function ChangeSheet({plan,planId,groupId,item,booking,solo,locked,toast,onClose
           </>
         )}
         {said&&<div style={{fontSize:12.5,color:C.amber,marginTop:10,lineHeight:1.5}}>{said}</div>}
+        {/* The line itself: when it happens, or off the day altogether. Not
+            for something booked — that is cancelled, not deleted. */}
+        {canEdit&&(onRetime||onRemove)&&(
+          <div style={{marginTop:16,paddingTop:14,borderTop:`1px solid ${C.border}`}}>
+            {onRetime&&(
+              <>
+                <div className="sl" style={{marginBottom:6}}>When</div>
+                <div style={{display:"flex",gap:8}}>
+                  <input className="inp" aria-label="When" maxLength={40} value={when} onChange={e=>setWhen(e.target.value)}
+                    placeholder="e.g. 7:30 PM or Morning" style={{flex:1,color:C.t1}}/>
+                  <button className="bsm" onClick={()=>onRetime(item,when)} disabled={!when.trim()}>Save</button>
+                </div>
+              </>
+            )}
+            {onRemove&&(
+              sure
+                ?<div style={{display:"flex",gap:8,marginTop:12}}>
+                  <button className="bsm" onClick={()=>setSure(false)}>Keep it</button>
+                  <button className="bsm" style={{color:C.red,borderColor:C.red}} onClick={()=>onRemove(item)}>Take it off</button>
+                </div>
+                :<button onClick={()=>setSure(true)}
+                  style={{display:"block",background:"none",border:"none",padding:"12px 0 0",color:C.red,fontSize:13,fontWeight:600,cursor:"pointer"}}>
+                  Take this off the day
+                </button>
+            )}
+          </div>
+        )}
     </Sheet>
   );
 }
@@ -11443,7 +11493,7 @@ function ItemActions({item,markGot,tight,city}){
 // 25 September the progress is the rail (NextStepCard), and these are only
 // where things are. The sign-off route and plans.review are still there,
 // read by nothing.
-const TAB_LABEL={overview:"Overview",budget:"Budget",bookings:"Book",vote:"Vote"};
+const TAB_LABEL={overview:"Overview",budget:"Budget",bookings:"Your days",vote:"Vote"};
 
 // ─── The Book tab, once everything is booked ──────────────────────────────
 // Not a second itinerary screen: the same days, in time order, with what was
@@ -12121,6 +12171,8 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
   // The line whose Change sheet is open, and every open suggestion on the
   // plan ("Sam suggests … · 👍 2"), each under the line it is about.
   const [changing,setChanging]=useState(null);
+  // Which day the "Add something" form is open under (the one day-by-day view).
+  const [addingDay,setAddingDay]=useState(null);
   const [suggestions,setSuggestions]=useState({list:[],canApply:false});
 
   // What this person is in for, and when the group can go. Both come from the
@@ -12796,6 +12848,9 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
   const lockedNow=lockedIn(plan.status,planBookings,funding?.collectedCents||0);
   const organiserHere=!!me&&isOrganiser({role:group.role,createdBy:plan.createdBy||null,userId:me});
   const bookedItMyself=item=>!!me&&planBookings.some(b=>String(b.itinerary_item_id)===String(item?.id)&&bookedBy(b,me));
+  // Who may edit any line in place (its time, or take it off the day) — the
+  // same rule as changing one, for every kind of line, not only places.
+  const mayEdit=item=>!booked&&!!item&&!isTempId(planId)&&(soloTrip||!lockedNow||organiserHere||bookedItMyself(item));
   const mayChange=item=>!booked&&!!item?.id&&!isTempId(planId)&&CHANGEABLE_TYPES.has(item.type)
     &&(soloTrip||!lockedNow||organiserHere||bookedItMyself(item))
     &&(!PRICED_TYPES.has(item.type)||!!bookingFor(item,planBookings));
@@ -12805,12 +12860,81 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
     locked:item=>!soloTrip&&lockedNow&&!organiserHere&&!bookedItMyself(item),
     unpriced:item=>PRICED_TYPES.has(item.type)&&!bookingFor(item,planBookings),
   };
-  const ChangeLink=({item})=>mayChange(item)?(
+  const ChangeLink=({item})=>(mayChange(item)||mayEdit(item))?(
     <button onClick={()=>setChanging(item)}
       style={{background:"none",border:"none",padding:"5px 0 0",color:C.accentText,fontSize:12,fontWeight:600,cursor:"pointer"}}>
       Change
     </button>
   ):null;
+
+  // Editing a line where it is (owner, 2027-01-02: "one day by day where the
+  // user can review and edit all of the experiences, events, meals"). Saved
+  // exactly as the old edit screen saved: the whole list, to the server.
+  const saveLines=async(next,said)=>{
+    updateGroup(groupId,g=>({...g,plans:g.plans.map(p=>p.id===planId?{...p,itinerary:next}:p)}));
+    const ok=saveItineraryToServer?await saveItineraryToServer(planId,next):true;
+    toast(ok===false?"Couldn't save that — try again in a moment":said);
+    return ok!==false;
+  };
+  const removeLine=async(item)=>{
+    setChanging(null);
+    await saveLines((plan.itinerary||[]).filter(r=>r!==item&&!(item.id&&r.id===item.id)),"Taken off the day");
+  };
+  const retimeLine=async(item,when)=>{
+    const prefix=(/^Day \d+ · /.exec(item.time||"")||[""])[0];
+    const time=`${prefix}${String(when||"").trim()}`.trim();
+    setChanging(null);
+    await saveLines((plan.itinerary||[]).map(r=>(r===item||(item.id&&r.id===item.id))?{...r,time}:r),"Time changed");
+  };
+  const addLine=async(day,title,when)=>{
+    const clean=String(title||"").trim();
+    if(!clean)return;
+    const line={time:`Day ${day} · ${String(when||"").trim()||"Anytime"}`,title:clean,sub:"",type:"activity",conf:"",filled:false};
+    setAddingDay(null);
+    await saveLines([...(plan.itinerary||[]),line],"Added to your day");
+  };
+
+  // Everything a line that needs booking offers, on the line itself — it was
+  // in a "To book" list above the days, with the days below saying "In your
+  // list to book above ↑" (owner, 2027-01-02: one day-by-day, not several
+  // places). A table is optional: offered, never required.
+  const lineActions=(t)=>{
+    const item=t.line;
+    const found=item.type==="restaurant"?tableFor(tables.list,{itemId:item.id}):null;
+    const table=found&&!(t.done&&found.open)?found:null;
+    const b=t.who==="reach"&&!table?planBookings.find(b=>b.itinerary_item_id===item.id&&b.status!=="failed"&&b.status!=="cancelled"):null;
+    const status=table?null:t.who==="reach"
+      ?(t.done?(t.byReach?"Booked by Reach":"You booked it"):(plan.status==="approved"?"Reach books this with everything else":"Reach books this once you lock the plan in"))
+      :t.done?(item.type==="restaurant"?"Table reserved":"Sorted")
+      :t.optional?"Optional — reserve a table if you'd like one":"You book this";
+    return(
+      <>
+        {b?.detail&&(
+          <>
+            <div style={{fontSize:12,color:C.t2,marginTop:6,lineHeight:1.4}}>
+              {b.detail}{b.price_cents>0?` · ${usd(b.price_cents)}${b.status==="confirmed"?"":b.status==="quoted"?" · held, not booking yet":" quoted"}`:""}
+            </div>
+            <div><HoldToggle bookingId={b.id} status={b.status} toast={toast} onChanged={refreshBookings}/></div>
+          </>
+        )}
+        {status&&<div style={{fontSize:11.5,marginTop:6,fontWeight:600,color:t.done?C.green:t.optional?C.t2:C.accentText}}>{t.done?"✓ ":""}{status}</div>}
+        {table
+          ?<TableReserve entry={table} planId={planId} solo={soloTrip} toast={toast} onChanged={tablesChanged} makeRow={makeTableRow}
+            onMarkLine={async(itemId)=>{const row=(plan.itinerary||[]).find(r=>r.id===itemId);if(row)await markGot(row);}}/>
+          :t.who==="you"&&!t.done&&<>
+            <ItemActions item={item} markGot={markGot} tight city={plan?.destinationCity||plan?.destination}/>
+            {carLineSearch(item)&&<CarCompare {...carLineSearch(item)} party={(group?.members||[]).length||1} planId={planId} itemId={isTempId(item.id)?null:item.id}
+              onBooked={async()=>{await markGot(item);await refreshBookings?.();}}/>}
+          </>}
+        {t.who==="you"&&t.done&&!table?.manage&&(
+          <button onClick={()=>unmarkGot(item)}
+            style={{display:"block",background:"none",border:"none",padding:"4px 0 0",color:C.t3,fontSize:11.5,cursor:"pointer",textDecoration:"underline"}}>
+            Not booked after all
+          </button>
+        )}
+      </>
+    );
+  };
 
   /**
    * Taking back "I reserved it" — plans change, and a tick you cannot undo is
@@ -13037,6 +13161,8 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
           booking={bookingFor(changing,planBookings)} solo={soloTrip} locked={lockedNow}
           toast={toast} onClose={()=>setChanging(null)} onSwapped={lineSwapped}
           onList={setLineSuggestions} onBookingsChanged={refreshBookings}
+          canEdit={mayEdit(changing)&&!bookingFor(changing,planBookings)&&!trackedOf(changing)?.done}
+          onRemove={removeLine} onRetime={retimeLine}
           organiser={organiserHere} onMoveDates={(s,e)=>{setChanging(null);moveDates(s,e);}}/>
       )}
       <div style={{background:"var(--surface-selected)",padding:"calc(18px + env(safe-area-inset-top)) 20px 22px",flexShrink:0}}>
@@ -13049,7 +13175,7 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
             the button dropped below this row onto the plan's title. */}
         <div style={{display:"flex",justifyContent:"flex-end",alignItems:"center",minHeight:44,marginBottom:14}}>
           <ScreenHeader onBack={onBack} overlay/>
-          <button className="bsm" style={{marginLeft:"auto",background:"var(--surface)",color:"var(--ink)",border:"1px solid var(--line)",minHeight:36}} onClick={()=>push("editItinerary",{planId,groupId})}>Edit plan</button>
+          <button className="bsm" style={{marginLeft:"auto",background:"var(--surface)",color:"var(--ink)",border:"1px solid var(--line)",minHeight:36}} onClick={()=>setAtab("bookings")}>Edit plan</button>
         </div>
         <div style={{fontFamily:"var(--font-display)",fontWeight:600,fontSize:28,lineHeight:1.15,color:"var(--ink)",marginBottom:4}}>{plan.title}</div>
         <div style={{fontSize:14,color:"var(--ink-muted)",marginBottom:12}}>{plan.dates} · {group.name}</div>
@@ -13389,7 +13515,7 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
                   rather than telling anybody to vote — so the toast says
                   that, not "Sent round for a vote". */}
               {plan.status==="planning"&&!soloTrip&&plan.destStyle!=="undecided"&&plan.options?.length>0&&<button className="bs" style={{marginBottom:10}} disabled={loading} onClick={()=>updateStatus("voting",()=>{setAtab("vote");toast(votingOpen?"Sent round for a vote":"Sent for a vote. Voting opens once everyone has answered — whoever hasn't has been asked, and everyone hears when it opens");})}>{loading?"Sending…":"Send to the group for a vote"}</button>}
-              <button className="bs" onClick={()=>push("editItinerary",{planId,groupId})}>Edit plan details</button>
+              <button className="bs" onClick={()=>setAtab("bookings")}>Edit your days</button>
               {/* Settle-up reminders come after the trip, so this stays then too. */}
               <MuteReminders planId={planId} toast={toast} solo={soloTrip} night={plan.type==="restaurant"}/>
               {/* Only where a plan can be stuck — still deciding where it goes.
@@ -13412,72 +13538,21 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
                 each with where it stands. Reach's lines are ticked when their
                 booking is confirmed; yours when you say so, and you can take
                 that back. Nothing else on this page offers the same buttons. */}
+            {/* One place for the days (owner, 2027-01-02: "we need one day by day
+                where the user can review and edit all of it — it cannot be in
+                multiple places"). What still needs booking is on its own line
+                below, with its own button; here is only how far along it is. */}
             {tracker.total>0&&!booked&&(
               <div style={{padding:"4px 20px 14px"}}>
                 <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",marginBottom:8}}>
-                  <div className="sl">To book</div>
+                  <div className="sl">Booked so far</div>
                   <span style={{fontSize:13,fontWeight:600,color:tracker.done===tracker.total?C.green:C.t2}}>
-                    {tracker.done} of {tracker.total} done
+                    {tracker.done} of {tracker.total}
                   </span>
                 </div>
-                <div className="pb-t" style={{marginBottom:10}}><div className="pb-f" style={{width:`${(tracker.done/tracker.total)*100}%`,background:C.green}}/></div>
-                <div style={{background:C.s2,borderRadius:14,padding:"4px 14px",border:`1px solid ${C.border}`}}>
-                  {tracker.items.map((t,i)=>{
-                    const item=t.line;
-                    // A table: what Reach will do with it, and doing it, in
-                    // place of the hand-off buttons it used to get.
-                    // A line somebody has said they booked is done, and stays
-                    // done: Reach offering to book it again would be a second table.
-                    const found=item.type==="restaurant"?tableFor(tables.list,{itemId:item.id}):null;
-                    const table=found&&!(t.done&&found.open)?found:null;
-                    return(
-                      <div key={item.id||i} style={{padding:"11px 0",borderTop:i?`1px solid ${C.border}`:"none"}}>
-                        <div style={{display:"flex",gap:10,alignItems:"flex-start"}}>
-                          <span style={{fontSize:16,lineHeight:1.2,color:t.done?C.green:C.t3}}>{t.done?"✓":"○"}</span>
-                          <div style={{flex:1,minWidth:0}}>
-                            <div style={{fontSize:13,color:C.t1,lineHeight:1.4}}>{item.title}</div>
-                            {/* What Reach actually found for this line — the hotel by
-                                name, the airline and route — and what it costs. The
-                                line itself only ever says "7 nights in Puerto Vallarta". */}
-                            {t.who==="reach"&&!table&&(()=>{
-                              const b=planBookings.find(b=>b.itinerary_item_id===item.id&&b.status!=="failed"&&b.status!=="cancelled");
-                              if(!b||!b.detail)return null;
-                              return(
-                                <>
-                                  <div style={{fontSize:12,color:C.t2,marginTop:3,lineHeight:1.4}}>
-                                    {b.detail}{b.price_cents>0?` · ${usd(b.price_cents)}${b.status==="confirmed"?"":b.status==="quoted"?" · held, not booking yet":" quoted"}`:""}
-                                  </div>
-                                  <div><HoldToggle bookingId={b.id} status={b.status} toast={toast} onChanged={refreshBookings}/></div>
-                                </>
-                              );
-                            })()}
-                            <div style={{fontSize:11,color:C.t3,marginTop:2}}>
-                              {[item.time,
-                                // A table says where it stands itself, below.
-                                table?null:t.who==="reach"?(t.done?(t.byReach?"Booked by Reach":"You booked it"):(plan.status==="approved"?"Reach books this — Book everything below":"Reach books this once you lock the plan in")):(t.done?(item.type==="restaurant"?"Table reserved":"Sorted"):"You book this"),
-                                item.cost_cents>0?`about $${Math.round(item.cost_cents/100)} a person, estimate`:null].filter(Boolean).join(" · ")}
-                            </div>
-                            {table
-                              ?<TableReserve entry={table} planId={planId} solo={soloTrip} toast={toast} onChanged={tablesChanged} makeRow={makeTableRow}
-                                onMarkLine={async(itemId)=>{const row=(plan.itinerary||[]).find(r=>r.id===itemId);if(row)await markGot(row);}}/>
-                              :t.who==="you"&&!t.done&&<><ItemActions item={item} markGot={markGot} tight city={plan?.destinationCity||plan?.destination}/>
-                                {carLineSearch(item)&&<CarCompare {...carLineSearch(item)} party={(group?.members||[]).length||1} planId={planId} itemId={isTempId(item.id)?null:item.id} onBooked={async()=>{await markGot(item);await refreshBookings?.();}}/>}</>}
-                            {/* One Change per line on this tab: here for a line
-                                in the list to book, on the day below otherwise. */}
-                            {!t.done&&<ChangeLink item={item}/>}
-                            {!t.done&&<LineSuggestions planId={planId} item={item} list={suggestionsFor(item)} canApply={suggestions.canApply}
-                              toast={toast} onList={setLineSuggestions} onSwapped={lineSwapped}/>}
-                            {t.who==="you"&&t.done&&!table?.manage&&(
-                              <button onClick={()=>unmarkGot(item)}
-                                style={{background:"none",border:"none",padding:"4px 0 0",color:C.t3,fontSize:11.5,cursor:"pointer",textDecoration:"underline"}}>
-                                Not booked after all
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
+                <div className="pb-t" style={{marginBottom:8}}><div className="pb-f" style={{width:`${(tracker.done/tracker.total)*100}%`,background:C.green}}/></div>
+                <div style={{fontSize:12,color:C.t3,lineHeight:1.5}}>
+                  Each one has its button on its day below.{tracker.items.some(t=>t.optional)?" Tables are optional.":""}
                 </div>
               </div>
             )}
@@ -13493,7 +13568,7 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
                   border:`1px solid ${C.border}`,borderRadius:14,fontSize:12.5,
                   color:C.t2,lineHeight:1.5}}>
                   {timing==="on_now"
-                    ?"This trip is happening now, so there is nothing left to book ahead. Anything still open is in the list above."
+                    ?"This trip is happening now, so there is nothing left to book ahead. Anything still open is on its day below."
                     :"This trip has finished."}
                 </div>
               )}
@@ -13581,7 +13656,8 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
                     </button>
                     {!building&&<BuildNote e={buildError} night={plan.type==="restaurant"}
                       onAnswer={()=>push("planPrefs",{planId,groupId})} style={{marginBottom:10}}/>}
-                    <button className="bs" onClick={()=>push("editItinerary",{planId,groupId})}>I'll do it myself</button>
+                    <button className="bs" onClick={()=>setAddingDay(1)}>I'll do it myself</button>
+                    {addingDay===1&&<AddLine day={1} onAdd={addLine} onCancel={()=>setAddingDay(null)}/>}
                   </>
                 )}
               </div>
@@ -13706,7 +13782,9 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
                               When that migration lands, a venue we know
                               takes bookings can say so again. */}
                           {item.booking_mode==="ahead"&&(item.venue_name||item.venue_website||item.venue_phone)&&(
-                            <span className="pill pill-a">Yours to book</span>
+                            item.type==="restaurant"
+                              ?<span className="pill pill-m">Table optional</span>
+                              :<span className="pill pill-a">Yours to book</span>
                           )}
                           </>}
                           {item.booking_mode==="walk_in"&&(
@@ -13762,12 +13840,12 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
                           )}
                         </>
                         :trackedOf(item)&&!booked
-                        ?<div style={{fontSize:11.5,marginTop:6,fontWeight:600,color:trackedOf(item).done?C.green:C.accentText}}>
-                          {trackedOf(item).done?"✓ Done":"In your list to book above ↑"}
-                        </div>
+                        ?lineActions(trackedOf(item))
                         :<ItemActions item={item} markGot={markGot} city={plan?.destinationCity||plan?.destination}/>}
-                      {!trackedOf(item)&&<ChangeLink item={item}/>}
-                      {!trackedOf(item)&&<LineSuggestions planId={planId} item={item} list={suggestionsFor(item)} canApply={suggestions.canApply}
+                      {/* Every line can be changed, or swapped for new ideas,
+                          right where it is: a restaurant, an event, the hotel. */}
+                      {!(trackedOf(item)?.done)&&<ChangeLink item={item}/>}
+                      {!(trackedOf(item)?.done)&&<LineSuggestions planId={planId} item={item} list={suggestionsFor(item)} canApply={suggestions.canApply}
                         toast={toast} onList={setLineSuggestions} onSwapped={lineSwapped}/>}
                       {/* A real payment note runs to a sentence — "cards at the
                           restaurant, cash only for drinks and cover" — so it is
@@ -13795,6 +13873,14 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
                     </div>
                   </div>
                 ))}
+                {!booked&&!isTempId(planId)&&(soloTrip||!lockedNow||organiserHere)&&day.n&&(
+                  addingDay===day.n
+                    ?<AddLine day={day.n} onAdd={addLine} onCancel={()=>setAddingDay(null)}/>
+                    :<button onClick={()=>setAddingDay(day.n)}
+                      style={{background:"none",border:"none",padding:"2px 20px 12px 86px",color:C.accentText,fontSize:12.5,fontWeight:600,cursor:"pointer"}}>
+                      + Add something to this day
+                    </button>
+                )}
                   </div>
                 ))}
                 <div style={{padding:"14px 20px",display:"flex",flexDirection:"column",gap:8}}>
@@ -13818,7 +13904,6 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
                     }
                     setEmailing(false);
                   }}>{emailing?"Sending…":(group.memberIds||[]).length>1?"📬 Email this to everyone":"📬 Email this to me"}</button>
-                  <button className="bs" onClick={()=>push("editItinerary",{planId,groupId})}>+ Add or edit items</button>
                   <OsmCredit style={{padding:"4px 0 0"}}/>
                 </div>
               </>
@@ -14186,114 +14271,6 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
 }
 
 // ─── EDIT ITINERARY ───────────────────────────────────────────────────────────
-function EditItineraryScreen({onBack,planId,groupId,groups,updateGroup,toast,saveItineraryToServer}){
-  const group=groups.find(g=>g.id===groupId);
-  const plan=group?.plans.find(p=>p.id===planId);
-  const [items,setItems]=useState(plan?.itinerary||[]);
-  const [adding,setAdding]=useState(false);
-  const [ni,setNi]=useState({time:"",title:"",sub:"",type:"activity",conf:""});
-  const [saving,setSaving]=useState(false);
-  // Leaving with unsaved edits used to throw them away without a word. A day
-  // somebody typed out by hand is not something to lose on a stray back tap.
-  const [dirty,setDirty]=useState(false);
-  const [confirmLeave,setConfirmLeave]=useState(false);
-  useEscape(confirmLeave,()=>setConfirmLeave(false));
-  if(!plan)return <NotLoaded what="This plan" onBack={onBack}/>;
-  // Where this trip is relative to today. Worked out once, from the dates on
-  // the plan, and read by the booking button and the line above it.
-  const timing=tripTiming({startDate:plan.startDate,endDate:plan.endDate},today());
-
-  const tIc={flight:"✈️",hotel:"🏨",activity:"🎯",restaurant:"🍽️",transport:"🚗"};
-  const addItem=()=>{if(!ni.title.trim())return;setItems(p=>[...p,{...ni,filled:!!ni.conf}]);setNi({time:"",title:"",sub:"",type:"activity",conf:""});setAdding(false);setDirty(true);};
-  const rm=idx=>{setItems(p=>p.filter((_,i)=>i!==idx));setDirty(true);};
-  const save=async()=>{
-    if(saving)return;
-    setSaving(true);
-    updateGroup(groupId,g=>({...g,plans:g.plans.map(p=>p.id===planId?{...p,itinerary:items}:p)}));
-    // "Your days are saved" used to fire before the request went out, so a
-    // rejected save produced a cheerful confirmation followed by a failure —
-    // in that order. The answer waits for the answer.
-    const ok=saveItineraryToServer?await saveItineraryToServer(planId,items):true;
-    setSaving(false);
-    if(ok)toast("Your days are saved");
-    setDirty(false);
-    onBack();
-  };
-
-  const leave=()=>{ if(dirty)setConfirmLeave(true); else onBack(); };
-  return(
-    <div className="sc">
-      {confirmLeave&&(
-        <Sheet onClose={()=>setConfirmLeave(false)} label="Keep what you wrote?">
-            <div style={{padding:"18px 20px 24px",textAlign:"center"}}>
-              <div style={{fontSize:28,marginBottom:10}}>✍️</div>
-              <div style={{fontFamily:"var(--font-display)",fontSize:22,color:C.t1,marginBottom:6}}>
-                Keep what you wrote?
-              </div>
-              <div style={{fontSize:13.5,color:C.t2,lineHeight:1.6,marginBottom:18}}>
-                You've changed these days and not saved them yet.
-              </div>
-              <button className="bp" style={{width:"100%",marginBottom:8}} disabled={saving}
-                onClick={()=>{setConfirmLeave(false);save();}}>
-                {saving?"Saving…":"Save and go back"}
-              </button>
-              <button className="bs" style={{width:"100%"}}
-                onClick={()=>{setConfirmLeave(false);onBack();}}>
-                Throw them away
-              </button>
-            </div>
-        </Sheet>
-      )}
-      <div style={{padding:"12px 20px 14px"}}>
-        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-          <ScreenHeader onBack={leave} label="Back"/>
-          <button className="bsm bsm-p" disabled={saving} onClick={save}>{saving?"Saving…":"Save"}</button>
-        </div>
-        <div className="pt" style={{fontSize:24,marginTop:12}}>Edit itinerary</div>
-        <div style={{fontSize:13,color:C.t2,marginTop:2}}>{plan.title}</div>
-      </div>
-      {items.map((item,i)=>(
-        <div key={i} style={{margin:"0 20px 8px",background:C.s2,borderRadius:14,padding:14,border:`1px solid ${C.border}`}}>
-          <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
-            <div style={{display:"flex",gap:10,flex:1}}>
-              <span style={{fontSize:20}}>{tIc[item.type]||"📌"}</span>
-              <div>
-                <div style={{fontSize:14,fontWeight:500,color:C.t1}}>{item.title}</div>
-                <div style={{fontSize:12,color:C.t2}}>{item.time}</div>
-                {item.conf&&<div style={{fontSize:11,color:C.green,marginTop:2}}>✓ {item.conf}</div>}
-              </div>
-            </div>
-            <button onClick={()=>rm(i)} style={{background:"none",border:"none",cursor:"pointer",color:C.red,padding:4}}><Ic.Trash/></button>
-          </div>
-        </div>
-      ))}
-      {adding?(
-        <div style={{margin:"0 20px 12px",background:C.s2,borderRadius:16,padding:16,border:`1px solid ${C.accentBorder}`}}>
-          <div className="sl" style={{marginBottom:12}}>New item</div>
-          <div style={{display:"flex",gap:6,marginBottom:10,flexWrap:"wrap"}}>
-            {Object.entries(tIc).map(([type,icon])=>(
-              <button key={type} onClick={()=>setNi(n=>({...n,type}))} style={{padding:"6px 10px",borderRadius:10,border:`1.5px solid ${ni.type===type?C.accentText:C.border}`,background:ni.type===type?C.accentDim:C.s3,cursor:"pointer",fontSize:12,color:C.t1}}>{icon} {type}</button>
-            ))}
-          </div>
-          <div style={{display:"flex",gap:8,marginBottom:8}}>
-            <input aria-label="Time or day" className="inp" style={{width:88,fontSize:13}} placeholder="Time / Day" value={ni.time} onChange={e=>setNi(n=>({...n,time:e.target.value}))}/>
-            <input aria-label="Title" className="inp" style={{flex:1,fontSize:13}} placeholder="Title (required)" value={ni.title} onChange={e=>setNi(n=>({...n,title:e.target.value}))}/>
-          </div>
-          <input aria-label="Details or location" className="inp" style={{marginBottom:8,fontSize:13}} placeholder="Details or location" value={ni.sub} onChange={e=>setNi(n=>({...n,sub:e.target.value}))}/>
-          <input aria-label="Confirmation number" className="inp" style={{marginBottom:12,fontSize:13}} placeholder="Confirmation number (if booked)" value={ni.conf} onChange={e=>setNi(n=>({...n,conf:e.target.value}))}/>
-          <div style={{display:"flex",gap:8}}>
-            <button className="bsm bsm-p" style={{flex:1}} onClick={addItem} disabled={!ni.title.trim()}>Add item</button>
-            <button className="bsm bsm-g" style={{flex:1}} onClick={()=>setAdding(false)}>Cancel</button>
-          </div>
-        </div>
-      ):(
-        <div style={{padding:"8px 20px 14px"}}><button className="bs" onClick={()=>setAdding(true)}>+ Add flight, hotel, activity, or restaurant…</button></div>
-      )}
-      <div style={{padding:"0 20px 30px"}}><button className="bp" onClick={save}>Save itinerary</button></div>
-    </div>
-  );
-}
-
 // ─── CHECKOUT ─────────────────────────────────────────────────────────────────
 
 // ============ CHECKOUT V2 — real propose -> fund -> approve ============
@@ -18154,7 +18131,6 @@ export default function ReachApp({realUser,onSignOut}={}){
     if(screen==="editGroup")return <EditGroupScreen {...cp} {...props} onBack={pop}/>;
     if(screen==="checkout")return <CheckoutScreenV2 {...cp} {...props}/>;
     if(screen==="settleUp")return <SettleUpScreen {...cp} {...props}/>;
-    if(screen==="editItinerary")return <EditItineraryScreen {...cp} {...props}/>;
     if(screen==="expDetail")return <ExpDetailScreen {...cp} {...props} updateGroup={updateGroup} savePlanToServer={savePlanToServer} user={user} onQuizChange={syncUser}/>;
     return null;
   };

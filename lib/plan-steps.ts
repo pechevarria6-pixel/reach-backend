@@ -61,6 +61,11 @@ export interface Tracked<T> {
   /** Reach itself booked it with the provider — not somebody marking a
    *  redirect "I booked it". Only this may read "Booked by Reach". */
   byReach?: boolean;
+  /** Worth booking, never required: a table at a restaurant. Shown with its
+   *  way to reserve, and not counted in done/total, so a plan is booked
+   *  without every dinner reserved (owner, 2027-01-02: "not every dinner or
+   *  lunch needs to be booked — it's optional, and approved by the user"). */
+  optional?: boolean;
   via: Array<'line' | 'booking'>;
   bookingIds: string[];
 }
@@ -98,8 +103,10 @@ export function bookingTracker<T extends TrackLine>(lines: T[], bookings: TrackB
       const via: Array<'line' | 'booking'> = [];
       if (line.filled) via.push('line');
       if (rows.length) via.push('booking');
-      items.push({ line, who: 'you', done: via.length > 0, via, bookingIds });
+      const optional = line.type === 'restaurant' && line.booking_mode === 'ahead';
+      items.push({ line, who: 'you', done: via.length > 0, via, bookingIds, ...(optional ? { optional: true } : {}) });
     }
   }
-  return { items, done: items.filter(i => i.done).length, total: items.length };
+  const required = items.filter(i => !i.optional);
+  return { items, done: required.filter(i => i.done).length, total: required.length };
 }

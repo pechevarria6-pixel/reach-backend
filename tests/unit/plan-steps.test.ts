@@ -26,16 +26,29 @@ test('the server refuses out of order, and the last step while anything is open'
 });
 
 // The Downtown Raleigh Italian Evening, as it is: a pint you walk into and a
-// dinner to book ahead.
-test('the Raleigh evening has one thing to book, and the pint is not it', () => {
+// dinner you can book ahead. Since 2027-01-02 a table is optional (owner: "not
+// every dinner or lunch needs to be booked — it's optional, and approved by
+// the user"): it is listed, with its way to reserve, and counts for nothing.
+test('the Raleigh evening offers its dinner table, optional, and the pint is not on the list', () => {
   const lines = [
     { id: 'a', type: 'restaurant', booking_mode: 'walk_in' },
     { id: 'b', type: 'restaurant', booking_mode: 'ahead', filled: false },
   ];
   const t = bookingTracker(lines);
-  assert.equal(t.total, 1);
-  assert.equal(t.done, 0);
-  assert.equal(bookingTracker([lines[0], { ...lines[1], filled: true }]).done, 1);
+  assert.equal(t.items.length, 1);
+  assert.equal(t.items[0].optional, true);
+  assert.equal(t.total, 0, 'an optional table is not something the plan waits on');
+  assert.equal(bookingTracker([lines[0], { ...lines[1], filled: true }]).items[0].done, true, 'reserving it still shows as reserved');
+});
+
+test('a ticket or anything else booked ahead is still required; only a table is optional', () => {
+  const t = bookingTracker([
+    { id: 'e', type: 'event', venue_website: 'https://example.com/t', booking_mode: null },
+    { id: 'p', type: 'activity', booking_mode: 'ahead' },
+    { id: 'r', type: 'restaurant', booking_mode: 'ahead' },
+  ]);
+  assert.equal(t.total, 2);
+  assert.deepEqual(t.items.map(i => !!i.optional), [false, false, true]);
 });
 
 test("Reach's lines are done when their booking is confirmed, not before", () => {
@@ -49,11 +62,12 @@ test("Reach's lines are done when their booking is confirmed, not before", () =>
 
 test("a table booked on the seller's site is done once its booking row says so, not before", () => {
   const lines = [{ id: 'd', type: 'restaurant', booking_mode: 'ahead', filled: false }];
-  assert.equal(bookingTracker(lines, [{ itinerary_item_id: 'd', status: 'awaiting_approval' }]).done, 0);
+  const done = (rows: { itinerary_item_id: string; status: string }[]) => bookingTracker(lines, rows).items[0].done;
+  assert.equal(done([{ itinerary_item_id: 'd', status: 'awaiting_approval' }]), false);
   // "I've got it" writes the row, not the line.
-  assert.equal(bookingTracker(lines, [{ itinerary_item_id: 'd', status: 'confirmed' }]).done, 1);
+  assert.equal(done([{ itinerary_item_id: 'd', status: 'confirmed' }]), true);
   // Another line's confirmation is not this one's.
-  assert.equal(bookingTracker(lines, [{ itinerary_item_id: 'x', status: 'confirmed' }]).done, 0);
+  assert.equal(done([{ itinerary_item_id: 'x', status: 'confirmed' }]), false);
 });
 
 test('a ticket from the seller counts until somebody says they have it', () => {

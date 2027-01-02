@@ -552,7 +552,8 @@ test('checkout says when a share runs past the per-person budget, and the Book t
   const src = readFileSync('components/reach-app.jsx', 'utf8');
   assert.match(src, /function overBudgetCents\(shareCents,budgetDollars\)/);
   assert.match(src, /over the \$\{fmt\(Math\.round\(plan\.budget\*100\)\)\}-a-head budget/);
-  assert.match(src, /plan\.status==="approved"\?"Reach books this — Book everything below":"Reach books this once you lock the plan in"/);
+  // Said on the line itself since the one day-by-day view (2027-01-02).
+  assert.match(src, /plan\.status==="approved"\?"Reach books this with everything else":"Reach books this once you lock the plan in"/);
   const server = readFileSync('lib/reservations/reserve-server.ts', 'utf8');
   assert.match(server, /await countParty\(db, plan/, 'a table with no quote is sized to the trip, not two');
 });
