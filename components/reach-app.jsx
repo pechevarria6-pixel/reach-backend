@@ -10797,6 +10797,7 @@ function RealTrip({trip,startDate,endDate,seats}){
             <div style={{marginTop:12,fontSize:12,color:C.t2,lineHeight:1.5}}>
               🚗 A rental car from {d.car.from.iata} gets you to {trip.city}.{" "}
               <a href={d.car.url} target="_blank" rel="noopener noreferrer" style={{color:C.accentText,fontWeight:600,textDecoration:"none"}}>See cars at {d.car.from.iata} →</a>
+              <CarCompare where={d.car.from.iata} start={startDate} end={endDate} party={seats}/>
             </div>
           )}
           <div style={{fontSize:10.5,color:C.t3,marginTop:10,lineHeight:1.5}}>
@@ -13459,7 +13460,8 @@ function PlanDetailScreen({onBack,planId,groupId,groups,um,updateGroup,push,toas
                             {table
                               ?<TableReserve entry={table} planId={planId} solo={soloTrip} toast={toast} onChanged={tablesChanged} makeRow={makeTableRow}
                                 onMarkLine={async(itemId)=>{const row=(plan.itinerary||[]).find(r=>r.id===itemId);if(row)await markGot(row);}}/>
-                              :t.who==="you"&&!t.done&&<ItemActions item={item} markGot={markGot} tight city={plan?.destinationCity||plan?.destination}/>}
+                              :t.who==="you"&&!t.done&&<><ItemActions item={item} markGot={markGot} tight city={plan?.destinationCity||plan?.destination}/>
+                                {carLineSearch(item)&&<CarCompare {...carLineSearch(item)} party={(group?.members||[]).length||1} planId={planId}/>}</>}
                             {/* One Change per line on this tab: here for a line
                                 in the list to book, on the day below otherwise. */}
                             {!t.done&&<ChangeLink item={item}/>}
@@ -14378,6 +14380,72 @@ function BookingUndo({line,toast,onChanged}){
 // naming where it goes. After a tap the person is asked whether they booked
 // it there — the existing "I've got it" route, told which site — so the trip
 // shows the stay and settle-up counts it.
+// Rental cars from every source Reach can search (GET /api/cars/search),
+// ranked for the group: enough seats, then the lowest total, then free
+// cancellation — never what Reach earns. Shown only to someone the server
+// says may see cars; everyone else keeps the Kayak search link the plan
+// already had. Each option is a hand-off to the seller, and the line's own
+// "Got it" then marks it booked. Test results are marked as test prices.
+function CarCompare({where,start,end,party,planId}){
+  const [on,setOn]=useState(null);
+  const [state,setState]=useState({loading:false,data:null,error:null});
+  useEffect(()=>{
+    if(!where||!start||!end)return;
+    let live=true;
+    fetch("/api/cars/search?check=1").then(r=>r.ok?r.json():{enabled:false}).then(d=>{if(live)setOn(d.enabled?d:null);})
+      .catch(e=>{console.error("[cars] could not ask whether cars are on",e);});
+    return()=>{live=false;};
+  },[where,start,end]);
+  if(!on)return null;
+  const search=async()=>{
+    setState({loading:true,data:null,error:null});
+    try{
+      const q=new URLSearchParams({where,start,end,party:String(party||1)});
+      const r=await fetchWithin(`/api/cars/search?${q}`,{},40000,"searching cars");
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok)throw new Error(d.error||"Couldn't search cars just now");
+      setState({loading:false,data:d,error:null});
+    }catch(e){console.error("[cars] search failed",{where},e);setState({loading:false,data:null,error:e.message||"Couldn't search cars just now"});}
+  };
+  const money=c=>"$"+(Math.round(c)/100).toLocaleString(undefined,{maximumFractionDigits:0});
+  const pill={display:"inline-block",fontSize:10.5,fontWeight:700,padding:"2px 7px",borderRadius:999,background:C.redDim,color:C.red};
+  const d=state.data;
+  return(
+    <div style={{marginTop:8}}>
+      {!d&&<button onClick={search} disabled={state.loading}
+        style={{background:"none",border:"1px solid var(--line-strong)",color:"var(--ink)",fontSize:12.5,fontWeight:600,padding:"7px 12px",borderRadius:999,cursor:"pointer",minHeight:36}}>
+        {state.loading?"Comparing cars…":"Compare cars"}</button>}
+      {state.error&&<div style={{fontSize:12,color:C.red,marginTop:6}}>{state.error}</div>}
+      {d&&(
+        <div style={{marginTop:6}}>
+          {d.test&&<div style={{marginBottom:6}}><span style={pill}>Test prices — not real</span></div>}
+          {!d.options?.length&&<div style={{fontSize:12,color:C.t3}}>No cars came back for those dates. The search link above still works.</div>}
+          {(d.options||[]).slice(0,6).map((o,i)=>(
+            <div key={i} style={{display:"flex",gap:10,alignItems:"center",padding:"8px 0",borderTop:`1px solid ${C.border}`}}>
+              <div style={{flex:1,minWidth:0}}>
+                <div style={{fontSize:12.5,color:C.t1,fontWeight:600}}>{[o.carClass,o.carName].filter(Boolean).join(" · ")}{typeof o.seats==="number"?` · seats ${o.seats}`:""}</div>
+                <div style={{fontSize:11,color:C.t3}}>{[o.agency,o.seller&&o.seller!==o.agency?`via ${o.seller}`:null,o.freeCancellation?"free cancellation":null].filter(Boolean).join(" · ")}</div>
+              </div>
+              <div style={{textAlign:"right"}}>
+                <div style={{fontSize:12.5,fontWeight:700,color:C.t1}}>{money(o.totalPriceCents)}</div>
+                {o.bookingUrl&&<a href={o.bookingUrl} target="_blank" rel="noopener noreferrer" onClick={()=>handoffOpened({provider:o.seller,brand:o.source},planId)}
+                  style={{fontSize:11.5,color:C.accentText,fontWeight:600,textDecoration:"none"}}>Book on {o.seller} →</a>}
+              </div>
+            </div>
+          ))}
+          {d.partial&&<div style={{fontSize:11,color:C.t3,marginTop:4}}>Still more coming in — search again in a moment for the full list.</div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The airport and dates a rental-car line already carries, from its Kayak search address. */
+function carLineSearch(item){
+  const m=/^https:\/\/www\.kayak\.com\/cars\/([A-Z]{3})\/(\d{4}-\d{2}-\d{2})\/(\d{4}-\d{2}-\d{2})$/.exec(String(item?.venue_website||""));
+  return m?{where:m[1],start:m[2],end:m[3]}:null;
+}
+
 function StayHandoffs({planId,row,toast,onChanged}){
   const [links,setLinks]=useState(null);
   const [went,setWent]=useState(null);

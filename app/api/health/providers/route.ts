@@ -418,6 +418,19 @@ export async function GET(req: NextRequest) {
     // was deleted. Listed with its mode, because a live token is the one
     // credential here that could issue a real ticket by accident.
     probe('Duffel (flights)', 'booking', 'DUFFEL_API_KEY', null),
+    // KAYAK's car place search: cheap (100 an hour on a sandbox key) and
+    // keyed. The address carries the key, so it is built here and never
+    // logged; a refusal reads as what it almost always is.
+    probe('KAYAK (cars)', 'booking', 'KAYAK_API_KEY',
+      process.env.KAYAK_API_KEY && process.env.KAYAK_API_BASE
+        ? `${process.env.KAYAK_API_BASE.replace(/\/+$/, '')}/api/affiliate/autocomplete/v1/cars?${new URLSearchParams({ apiKey: process.env.KAYAK_API_KEY, searchTerm: 'Nashville' })}`
+        : null,
+      { headers: { accept: 'application/json', 'user-agent': 'Reach health check' } },
+      {
+        401: { status: 'refused', detail: 'key missing or expired' },
+        403: { status: 'refused', detail: 'key missing or expired' },
+        429: { status: 'refused', detail: 'rate limited — too many requests this hour' },
+      }),
     probe('AeroAPI (flight status)', 'booking', 'AEROAPI_KEY', null),
 
     // ── Everything the app cannot run without ──────────────────────────
