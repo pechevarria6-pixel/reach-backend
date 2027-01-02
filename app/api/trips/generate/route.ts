@@ -1370,6 +1370,20 @@ below does not say, so neither do you.
 ` : ''}
 ${menu}
 
+How each day is built — so it reads in order and makes sense to anybody:
+- "morning", "afternoon" and "evening" are the day's three stops, in that
+  order. Build them around things to do and see — a walk, a museum, the
+  beach, a market, a tour, a game — with meals where a meal belongs. At most
+  two sit-down meals a day (lunch, dinner); a coffee is a stop, not a meal.
+- "daytime" is up to two extra things to do during the day, between the
+  morning and the afternoon: a sight, a gallery, a park, a shop. Never a bar,
+  a club or anything at night — the evening is the evening's — and never
+  another meal. An empty list is a fine answer.
+- "title" says what that day actually holds, in plain words, and names only
+  places that are among that day's own stops. If the day has no night out,
+  the title does not promise one.
+- Keep every line plain enough for anybody from 6 to 86 to read at a glance.
+
 Every slot also needs "cost": what that one thing costs per person, in whole
 dollars. A free walk is 0. A museum is its ticket price. Dinner is what one
 person actually spends there, drinks included. These are the numbers somebody

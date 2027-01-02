@@ -21,6 +21,7 @@ import type { RealEvent } from './discovery/find-event.ts';
 import { withoutStayClaim } from './stay-claims.ts';
 import { isFiller, fillerClaim, corruptionAt, beforeCorruption } from './filler.ts';
 import { oneMealPerEvening } from './generation-rules.ts';
+import { daytimeForTheDay, titleFits, titleFromDay, withoutRawMapData } from './day-shape.ts';
 import { withoutVetoed } from './vetoes.ts';
 import { within } from './deadline.ts';
 import { typeForKind } from './contracts/itinerary-item.ts';
@@ -481,6 +482,25 @@ export function readBackDays(input: GenDay[], env: ReadBackEnv): GenDay[] {
         });
         days[i] = day as typeof days[number];
       }
+    }
+  }
+  // ── A day that reads in order and says what it holds (lib/day-shape) ──
+  // Last, on what will be saved: nightlife and a second sit-down meal out
+  // of "daytime", raw map data out of tips, and a title that names only
+  // what the day still holds — held to the same names rule as its lines.
+  const removedNames = [...stripped, ...invented];
+  for (let i = 0; i < days.length; i++) {
+    const day = days[i];
+    const dropped = daytimeForTheDay(day);
+    if (dropped.length) log('[trips itinerary] took nightlife or an extra meal out of daytime', { destination, day: i + 1, dropped });
+    for (const slot of slotsOf(day)) if (slot?.tip) slot.tip = withoutRawMapData(String(slot.tip));
+    if (isNightPlan) continue;
+    const title = String((day as { title?: unknown }).title ?? '');
+    const named = title ? withoutUnverified(title, realPlaces, vouchers).removed : [];
+    if (!titleFits(day, [...removedNames, ...named])) {
+      const next = titleFromDay(day, i, days.length);
+      log('[trips itinerary] rewrote a day title that did not match its lines', { destination, day: i + 1, was: title.slice(0, 60), now: next });
+      (day as { title?: string }).title = next;
     }
   }
   return days;
