@@ -124,16 +124,25 @@ const missing = (file, table, how) => {
 for (const file of [...walkFiles('app/api'), ...walkFiles('lib')]) {
   const src = readFileSync(file, 'utf8');
   // .from('table') ... .select('a, b, c')
-  const re = /\.from\(\s*['"]([a-z_]+)['"]\s*\)([\s\S]{0,400}?)(?=\.from\(|\n\n|$)/g;
+  // The tail is the next 400 characters, cut at the next .from( or blank
+  // line. It used to be a lazy match that had to END at one of those within
+  // 400 characters, so a query in a longer block matched nothing and was
+  // skipped in silence: 879 of 1,910 column references were never checked,
+  // and a planted wrong column passed (2027-01-02).
+  const re = /\.from\(\s*['"]([a-z_]+)['"]\s*\)/g;
   let m;
   while ((m = re.exec(src))) {
-    const [, table, tail] = m;
+    const table = m[1];
+    let tail = src.slice(re.lastIndex, re.lastIndex + 400);
+    const stop = tail.search(/\.from\(|\n\n/);
+    if (stop !== -1) tail = tail.slice(0, stop);
     if (!live.has(table)) { missing(file, table, `table "${table}" does not exist`); continue; }
     checked.tables.add(table);
     const cols = live.get(table);
 
     const sel = /\.select\(\s*[`'"]([^`'"]*)[`'"]/.exec(tail);
-    if (sel && sel[1].trim() && sel[1] !== '*') {
+    // A select built from a variable (`${COLUMNS}`) cannot be read as text.
+    if (sel && sel[1].trim() && sel[1] !== '*' && !sel[1].includes('${')) {
       checkSelect(sel[1], table, file);
     }
     // .eq('col', ...) / .in('col', ...)
