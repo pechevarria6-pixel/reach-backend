@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { searchCars, quoteCar, bookCar, mapRates, ageOn, TEST_DRIVE, DuffelCarsError } from '../../lib/providers/duffel-cars.ts';
+import { searchCars, quoteCar, bookCar, mapRates, ageOn, toE164, TEST_DRIVE, DuffelCarsError } from '../../lib/providers/duffel-cars.ts';
 import { readDriver } from '../../lib/cars/driver.ts';
 import { mergeCarOptions, rankCarOptions } from '../../lib/cars/options.ts';
 import { mapResults } from '../../lib/providers/kayak.ts';
@@ -112,9 +112,10 @@ test('missing driver details are named, and only ever the asker\'s own', async (
       return n === 1 && firstError ? { data: null, error: firstError } : { data: row, error: null };
     } }) }) }) } as never;
   };
-  const full = { first_name: 'Ada', last_name: 'Lovelace', date_of_birth: '1990-01-01', email: 'ada@example.com', phone: '+15555550100', residence_country_code: 'US' };
+  const full = { first_name: 'Ada', last_name: 'Lovelace', date_of_birth: '1990-01-01', email: 'ada@example.com', phone: '(919) 555-0134', residence_country_code: 'US' };
   const ok = await readDriver(db(full), 'me');
   assert.equal(ok.ok, true);
+  assert.equal(ok.ok && ok.driver.phoneNumber, '+19195550134', 'sent in international form');
   const gaps = await readDriver(db({ ...full, phone: '', residence_country_code: null, date_of_birth: null }), 'me');
   assert.deepEqual(gaps.ok === false && gaps.missing, ['date of birth', 'phone', 'country you live in']);
   const { residence_country_code: _gone, ...unmigrated } = full;
@@ -144,9 +145,24 @@ test('KAYAK and Duffel merge into one ranked list; one failing leaves the other'
   assert.match(route, /duffel\.test && !token\.startsWith\('duffel_test_'\)/);
 });
 
-// Against Duffel itself, only with a test token, and only at Test Drive.
+test('a phone number goes to Duffel in international form, or is asked for again', () => {
+  assert.equal(toE164('(919) 555-0134', 'US'), '+19195550134');
+  assert.equal(toE164('1-919-555-0134', 'US'), '+19195550134');
+  assert.equal(toE164('+44 20 8016 0509', 'US'), '+442080160509');
+  assert.equal(toE164('0044 20 8016 0509', null), '+442080160509');
+  assert.equal(toE164('919 555 0134', 'GB'), null, 'ten digits are North American only for someone who lives there');
+  assert.equal(toE164('12345', 'US'), null);
+  assert.equal(toE164('', 'US'), null);
+});
+
+// Against Duffel itself: only when asked for (DUFFEL_CARS_LIVE_TEST=1), with
+// a test token, at Test Drive. Not in every build — it calls Duffel and makes
+// a practice booking. Its first run (2027-01-02, in a Vercel build) got a
+// search and a quote back from Test Drive and was refused at the booking over
+// a fictional phone number.
 const TOKEN = process.env.DUFFEL_API_KEY ?? '';
-test('search, quote and book against Duffel Test Drive', { skip: !TOKEN.startsWith('duffel_test_') && 'no Duffel test token here' }, async () => {
+const LIVE = process.env.DUFFEL_CARS_LIVE_TEST === '1' && TOKEN.startsWith('duffel_test_');
+test('search, quote and book against Duffel Test Drive', { skip: !LIVE && 'set DUFFEL_CARS_LIVE_TEST=1 with a Duffel test token to run' }, async () => {
   const day = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
   const rates = await searchCars({ ...TEST_DRIVE, pickupDate: day(60), dropoffDate: day(63), driver: { age: 35, residenceCountryCode: 'US' } });
   assert.ok(rates.length > 0, 'Test Drive answers with rates');
@@ -154,6 +170,6 @@ test('search, quote and book against Duffel Test Drive', { skip: !TOKEN.startsWi
   assert.ok(post?.rateId, 'a postpaid rate to book');
   const q = await quoteCar(post!.rateId!);
   assert.ok(q.quoteId && q.totalPriceCents > 0);
-  const b = await bookCar(q.quoteId, { givenName: 'Test', familyName: 'Driver', dateOfBirth: '1990-01-01', email: 'test-driver@example.com', phoneNumber: '+15555550100' });
+  const b = await bookCar(q.quoteId, { givenName: 'Test', familyName: 'Driver', dateOfBirth: '1990-01-01', email: 'test-driver@example.com', phoneNumber: '+442080160509' });
   assert.equal(b.status, 'confirmed');
 });

@@ -5,7 +5,7 @@
 // uses). The country is asked once (sql/cars-2027-01-02.sql adds it).
 // Only ever read for the person asking: nobody sees another member's.
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { CarDriver } from '../providers/duffel-cars.ts';
+import { toE164, type CarDriver } from '../providers/duffel-cars.ts';
 
 export type DriverMissing = 'name' | 'date of birth' | 'phone' | 'country you live in';
 
@@ -30,13 +30,16 @@ export async function readDriver(db: SupabaseClient, userId: string): Promise<Dr
   const missing: DriverMissing[] = [];
   if (!s('first_name') || !s('last_name')) missing.push('name');
   if (!/^\d{4}-\d{2}-\d{2}/.test(s('date_of_birth'))) missing.push('date of birth');
-  if (!s('phone')) missing.push('phone');
   const country = s('residence_country_code').toUpperCase();
+  // In the international form a rental company takes; a number that cannot
+  // be read as one is asked for again rather than sent to be refused.
+  const phone = toE164(s('phone'), /^[A-Z]{2}$/.test(country) ? country : null);
+  if (!phone) missing.push('phone');
   if (!/^[A-Z]{2}$/.test(country)) missing.push('country you live in');
   if (missing.length) return { ok: false, missing, ...(notMigrated ? { notMigrated } : {}) };
   return {
     ok: true,
     residenceCountryCode: country,
-    driver: { givenName: s('first_name'), familyName: s('last_name'), dateOfBirth: s('date_of_birth').slice(0, 10), email: s('email'), phoneNumber: s('phone') },
+    driver: { givenName: s('first_name'), familyName: s('last_name'), dateOfBirth: s('date_of_birth').slice(0, 10), email: s('email'), phoneNumber: phone as string },
   };
 }

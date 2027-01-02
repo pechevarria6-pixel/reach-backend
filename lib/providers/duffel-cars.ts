@@ -161,6 +161,25 @@ export async function bookCar(quoteId: string, driver: CarDriver, o: Opts = {}):
   return { bookingId: text(b.id), reference: text(b.reference), status: text(b.status), totalPriceCents: cents(b.total_amount), currency: text(b.total_currency) || 'USD' };
 }
 
+/**
+ * A phone number in the international form Duffel accepts (+15551234567),
+ * or null when it cannot be worked out safely. Duffel refused a booking over
+ * a number that was not (2027-01-02, Test Drive: "Field 'phone_number' is
+ * invalid"). A bare 10-digit number is read as North American only when the
+ * driver lives in the US or Canada; anything else must already carry its +.
+ */
+export function toE164(phone: unknown, residence: string | null = null): string | null {
+  const raw = text(phone).trim();
+  if (!raw) return null;
+  const digits = raw.replace(/[^\d]/g, '');
+  if (raw.startsWith('+')) return digits.length >= 8 && digits.length <= 15 ? `+${digits}` : null;
+  if (raw.startsWith('00') && digits.length >= 10 && digits.length <= 17) return `+${digits.slice(2)}`;
+  const na = residence === 'US' || residence === 'CA';
+  if (na && digits.length === 10) return `+1${digits}`;
+  if (na && digits.length === 11 && digits.startsWith('1')) return `+${digits}`;
+  return null;
+}
+
 /** Age on the pickup day, from a date of birth. Null when it cannot be read. */
 export function ageOn(dateOfBirth: unknown, day: string): number | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(text(dateOfBirth));
