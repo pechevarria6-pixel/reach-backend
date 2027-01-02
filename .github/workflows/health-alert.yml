@@ -1,24 +1,29 @@
-# Provider health, with somebody told (app/api/health/alert, which wraps
-# /api/health/providers and emails failures through Resend).
+# Reach's health, with somebody told: app/api/health/deep, which makes the
+# cheapest real call to each service the app needs and emails the owner
+# itself (once when it gets worse, every 6 hours while bad, once on recovery).
+#
+# Why the deep route (2027-01-02): from 2026-12-19 to 12-31 the AI key was
+# refused on every trip while this run passed 44 times. It called
+# /api/health/alert, whose AI probe listed models (/v1/models) — a call the
+# app never makes, and one that kept answering. The deep route sends a real
+# one-token message to each model the trip planner uses.
+#
+# This run fails on ANY reply that is not 200 with "status": "ok" — a 503,
+# "degraded", a timeout, an unreadable body — so GitHub's own failure notice
+# is the second way somebody hears, for the day email is what broke.
 #
 # Not a vercel.json cron: this account is on Hobby, which runs a cron once a
 # day, and a sub-daily schedule there silently rejects the deployment.
+# GitHub's schedule is not punctual either: treat it as "a few times a day".
 #
-# GitHub's own schedule is not punctual either — pings.yml's hourly job has
-# run about three times a day — so treat this as "a few times a day", not
-# "every six hours". Vercel Pro is the fix for both.
-#
-# Needs the same two repository secrets as pings.yml:
+# Needs two repository secrets:
 #   CRON_SECRET   the deployment's CRON_SECRET
 #   APP_URL       https://www.alcanzar.io (the www address; the bare domain answers 308)
-#
-# Two ways a failure reaches somebody: the endpoint emails ALERT_EMAIL
-# (default hello@alcanzar.io) via Resend, and this run fails, so GitHub sends
-# its own failure notice. The second exists for the day Resend is what broke.
+# A scheduled run without them FAILS rather than passing with a notice: a
+# check that is switched off must not look like a check that passed.
 #
 # The repository is public: secrets reach the step only through `env:`,
-# nothing prints them, and the endpoint answers with provider names and
-# counts only.
+# nothing prints them, and the route answers with probe names and statuses.
 name: Health alert
 
 on:
@@ -45,33 +50,25 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Call the health alert endpoint
+      - name: Call the deep health check
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           APP_URL: ${{ secrets.APP_URL }}
           DRY: ${{ github.event.inputs.dry }}
-          EVENT: ${{ github.event_name }}
         run: |
           if [ -z "$CRON_SECRET" ] || [ -z "$APP_URL" ]; then
-            if [ "$EVENT" = "schedule" ]; then
-              echo "::notice::Health alerts are off: add CRON_SECRET and APP_URL as repository secrets"
-              exit 0
-            fi
-            echo "::error::CRON_SECRET and APP_URL must both be set as repository secrets"
+            echo "::error::CRON_SECRET and APP_URL must both be set as repository secrets — the health check is not running"
             exit 1
           fi
           query=""
           if [ "$DRY" = "true" ]; then query="?dry=1"; fi
-          status=$(curl -sS -o body.json -w '%{http_code}' --max-time 90 \
+          status=$(curl -sS -o body.json -w '%{http_code}' --max-time 60 \
             -H "Authorization: Bearer $CRON_SECRET" \
-            "${APP_URL%/}/api/health/alert${query}")
-          cat body.json; echo
-          if [ "$status" != "200" ]; then
-            echo "::error::health alert answered $status — the check itself did not run"
+            "${APP_URL%/}/api/health/deep${query}") || status="no answer"
+          cat body.json 2>/dev/null; echo
+          health=$(python3 -c 'import json; print(json.load(open("body.json")).get("status", "unreadable"))' 2>/dev/null || echo unreadable)
+          if [ "$status" != "200" ] || [ "$health" != "ok" ]; then
+            echo "::error::Reach health is '$health' (HTTP $status) — see the body above"
             exit 1
           fi
-          failing=$(python3 -c 'import json; print(json.load(open("body.json")).get("failing", 0))')
-          if [ "$failing" != "0" ]; then
-            echo "::error::$failing provider check(s) failing — see the body above"
-            exit 1
-          fi
+          echo "Reach health: ok"

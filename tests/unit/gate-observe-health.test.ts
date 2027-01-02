@@ -57,8 +57,10 @@ test('no Resend key is reported, not thrown', async () => {
 test('the scheduled job fails its own run when anything is failing', () => {
   // The second channel, for the day Resend is the thing that broke.
   const wf = readFileSync(new URL('../../.github/workflows/health-alert.yml', import.meta.url), 'utf8');
-  assert.match(wf, /\/api\/health\/alert/);
-  assert.match(wf, /if \[ "\$failing" != "0" \]; then[\s\S]*?exit 1/);
+  // Since 2027-01-02 it calls the deep route, and fails on anything but a
+  // 200 with "ok" (tests/unit/health-phase1.test.ts holds the rest).
+  assert.match(wf, /\/api\/health\/deep/);
+  assert.match(wf, /if \[ "\$status" != "200" \] \|\| \[ "\$health" != "ok" \]; then[\s\S]*?exit 1/);
   // Not a sub-daily vercel.json cron, which would silently reject deploys.
   const vercel = readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8');
   assert.doesNotMatch(vercel, /health\/alert/);

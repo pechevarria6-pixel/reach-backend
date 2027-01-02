@@ -39,11 +39,34 @@ function endpoint(): { url: string; key: string } | null {
 
 const TARGET = endpoint();
 
+// Said once, when this code first loads on a server or edge instance: with no
+// DSN, a fault reaches only the function logs, which nobody reads until they
+// already know something is wrong.
+if (!DSN) console.error('[report] SENTRY_DSN is not set — errors are written to the function logs only, and nobody is told');
+
 export interface ReportContext {
   /** Where this happened, in words: 'trips/generate', 'funding'. */
   where: string;
   /** Anything that helps, minus anything personal. */
   extra?: Record<string, unknown>;
+  /**
+   * Searchable labels: which plan and which step. Only these two keys, and
+   * only id- or step-shaped values — never a name, an email, or anything
+   * about a vote (who voted, for what, or how many).
+   */
+  tags?: { plan_id?: string | null; step?: string | null };
+}
+
+/** The tags allowed out: a plan id and a step, each in a safe shape, or nothing. */
+export function safeTags(tags: ReportContext['tags']): Record<string, string> {
+  const out: Record<string, string> = {};
+  const plan = String(tags?.plan_id ?? '');
+  if (/^[0-9a-f-]{36}$/i.test(plan)) out.plan_id = plan;
+  const step = String(tags?.step ?? '');
+  // A step is where it happened ("vote", "checkout"), which says nothing
+  // about anyone's choice; only its shape is checked.
+  if (/^[a-z0-9_/:.-]{1,60}$/i.test(step)) out.step = step;
+  return out;
 }
 
 /**
@@ -68,6 +91,7 @@ export function report(err: unknown, ctx: ReportContext): void {
     logger: ctx.where,
     environment: process.env.VERCEL_ENV ?? 'development',
     release: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7),
+    tags: { where: ctx.where, ...safeTags(ctx.tags) },
     exception: {
       values: [{
         type: err instanceof Error ? err.name : 'Error',

@@ -1,5 +1,6 @@
 import { leaveDay, trimLeaveDay, type LeaveDay } from '@/lib/leave-day';
 import { alertKeyRefused } from '@/lib/observe/key-alert';
+import { FAST_MODEL, QUALITY_MODEL } from '@/lib/ai-models';
 import { NextRequest, NextResponse } from 'next/server';
 import { archetypeFor, playbookGuidance, PlaybookSchema } from '@/lib/playbooks';
 import { datedDays } from '@/lib/calendar';
@@ -60,7 +61,7 @@ const DROPPED_LOCATION: string = 'itinerary_item_dropped_location';
 // staring at a spinner while it runs, so it takes the fast model. Stage 2
 // writes the itinerary somebody will actually follow, so it takes the
 // capable one. Both were claude-sonnet-4-6, a previous generation.
-const FAST_MODEL = 'claude-haiku-4-5';
+// The names live in lib/ai-models.ts, where the deep health check reads them.
 // Opus 5 with adaptive thinking took 114 seconds for a 7-day itinerary, past
 // the platform's function ceiling, so the request was killed and the itinerary
 // never arrived at all. Measured alternatives for the same prompt:
@@ -70,7 +71,6 @@ const FAST_MODEL = 'claude-haiku-4-5';
 //   sonnet-5, effort low         14s   1134 tokens
 // Medium keeps the detail that makes an itinerary worth following — real venue
 // names, tips you would only know on a second visit — at a fifth of the wait.
-const QUALITY_MODEL = 'claude-sonnet-5';
 const QUALITY_EFFORT = 'medium' as const;
 
 // Explicit rather than inherited, so the ceiling is visible next to the call

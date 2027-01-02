@@ -81,15 +81,23 @@ export interface Sent { sent: boolean; reason?: 'no_key' | 'rejected' | 'error' 
  * GitHub's failure notice is the second way somebody hears.
  */
 export async function sendHealthAlert(failures: Failure[], when: Date = new Date()): Promise<Sent> {
+  return sendOwnerNotice(`Reach health: ${failures.map(f => f.provider).join(', ')}`, alertLines(failures, when));
+}
+
+/**
+ * An email to the owner (ALERT_EMAIL), plain lines, never a key. The one
+ * sender every alert uses: the health check, the refused-key alert, the
+ * nightly end-to-end run, and the recovery notice.
+ */
+export async function sendOwnerNotice(subject: string, lines: string[]): Promise<Sent> {
   const key = process.env.RESEND_API_KEY;
   if (!key) return { sent: false, reason: 'no_key' };
   const to = process.env.ALERT_EMAIL || 'hello@alcanzar.io';
   const from = process.env.EMAIL_FROM || 'Reach <hello@alcanzar.io>';
-  const lines = alertLines(failures, when);
   try {
     const { error } = await new Resend(key).emails.send({
       from, to,
-      subject: `Reach health: ${failures.map(f => f.provider).join(', ')}`.slice(0, 180),
+      subject: subject.slice(0, 180),
       text: lines.join('\n'),
       html: lines.map(l => `<p style="font-family:system-ui,sans-serif;font-size:14px;margin:0 0 8px;">${escape(l)}</p>`).join(''),
     });
